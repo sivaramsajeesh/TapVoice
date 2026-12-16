@@ -35,7 +35,7 @@ final class Detector {
     final Sample[] set;
     final double radius, threshold;
     final boolean paired;
-    final int matches;
+    final int matches, positives;
     final double background, tapMedian;
 
     String encode() {
@@ -49,10 +49,10 @@ final class Detector {
 
     static Model decode(String data) {
       String[] fields = data.split(",", -1);
-      if (fields.length != 65 || !fields[0].equals("v1")) return null;
+      if ((fields.length != 65 && fields.length != 33) || !fields[0].equals("v1")) return null;
       java.util.ArrayList<Sample> list = new java.util.ArrayList<>();
       try {
-        for (int i = 1; i < 65; i += 8) {
+        for (int i = 1; i < fields.length; i += 8) {
           double m = Double.parseDouble(fields[i]);
           if (!Double.isFinite(m) || m < 0) return null;
           double[] f = new double[7];
@@ -81,37 +81,43 @@ final class Detector {
     }
 
     Model(List<Sample> examples) {
-      if (examples.size() != 8)
-        throw new IllegalArgumentException("Expected 5 taps and 3 distractions");
+      if (examples.size() != 4 && examples.size() != 8)
+        throw new IllegalArgumentException("Expected 3+1 or 5+3 examples");
+      positives = examples.size() == 4 ? 3 : 5;
       set = examples.toArray(new Sample[0]);
-      double[] nearest = new double[5], mv = new double[5], ambient = new double[3];
+      double[] nearest = new double[positives],
+          mv = new double[positives],
+          ambient = new double[set.length - positives];
       Arrays.fill(nearest, Double.POSITIVE_INFINITY);
-      for (int i = 0; i < 5; i++) {
+      for (int i = 0; i < positives; i++) {
         mv[i] = set[i].motion;
-        for (int j = 0; j < 5; j++)
+        for (int j = 0; j < positives; j++)
           if (i != j) nearest[i] = Math.min(nearest[i], distance(set[i], set[j]));
       }
-      for (int i = 0; i < 3; i++) ambient[i] = set[i + 5].motion;
+      for (int i = 0; i < ambient.length; i++) ambient[i] = set[i + positives].motion;
       Arrays.sort(nearest);
       Arrays.sort(mv);
       Arrays.sort(ambient);
-      radius = Math.max(1.15, Math.min(3.6, nearest[2] * 2.35 + .48));
-      // Require separation from all three off-table samples and typical sensor jitter.
+      radius = Math.max(1.15, Math.min(3.6, nearest[positives / 2] * 2.35 + .48));
+      // Require separation from off-table samples and typical sensor jitter.
       // Place the decision boundary inside the gap, even for low-amplitude surfaces.
-      background = ambient[2];
-      tapMedian = mv[2];
-      double minimum = Math.max(.004, Math.max(background * 1.15, ambient[1] * 1.45));
-      threshold = Math.max(minimum, background + .40 * Math.max(0, mv[1] - background));
+      background = ambient[ambient.length - 1];
+      tapMedian = mv[positives / 2];
+      double minimum =
+          Math.max(.004, Math.max(background * 1.15, ambient[ambient.length / 2] * 1.45));
+      threshold =
+          Math.max(
+              minimum, background + .40 * Math.max(0, mv[positives == 3 ? 0 : 1] - background));
       int hits = 0;
       for (double peak : mv) if (peak >= threshold) hits++;
       matches = hits;
-      paired = matches >= 4;
+      paired = matches >= (positives == 3 ? 3 : 4);
     }
 
     // Hold each tap out of its own training set to spot ambiguous calibration.
     int reliableExamples() {
       int count = 0;
-      for (int i = 0; i < 5; i++) if (score(set[i], false, i).accepted) count++;
+      for (int i = 0; i < positives; i++) if (score(set[i], false, i).accepted) count++;
       return count;
     }
 
@@ -121,10 +127,10 @@ final class Detector {
 
     private Verdict score(Sample s, boolean useMotion, int skip) {
       double a = 1e6, b = a, other = a;
-      for (int i = 0; i < 8; i++) {
+      for (int i = 0; i < set.length; i++) {
         if (i == skip) continue;
         double d = distance(s, set[i]);
-        if (i >= 5) other = Math.min(other, d);
+        if (i >= positives) other = Math.min(other, d);
         else if (d < a) {
           b = a;
           a = d;

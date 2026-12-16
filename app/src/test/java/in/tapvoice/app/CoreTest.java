@@ -141,4 +141,57 @@ public class CoreTest {
     assertNull(Detector.Model.decode("v1,0"));
     assertNull(Detector.Model.decode(m.encode().replace("0.31", "NaN")));
   }
+
+  @Test
+  public void smallModelAndRhythms() {
+    List<Detector.Sample> t = training();
+    Detector.Model m = new Detector.Model(Arrays.asList(t.get(0), t.get(1), t.get(2), t.get(5)));
+    assertEquals(3, m.reliableExamples());
+    assertTrue(m.paired);
+    assertEquals(3, Detector.Model.decode(m.encode()).positives);
+    double[] a = {300, 800};
+    double[] b = {800, 300};
+    assertEquals(0, Rhythm.match(new double[] {365, 945}, new double[][] {a, b}));
+    assertEquals(-1, Rhythm.match(a, new double[][] {a, a}));
+    assertEquals(-1, Rhythm.match(new double[] {250}, new double[][] {a, b}));
+    assertArrayEquals(a, Rhythm.decode(Rhythm.encode(a)), 0);
+  }
+
+  @Test
+  public void encryptedCareRoundTrip() throws Exception {
+    java.util.concurrent.BlockingQueue<String> events =
+        new java.util.concurrent.LinkedBlockingQueue<>();
+    String key = CareLink.token();
+    try (CareLink host = new CareLink(true, key, (type, msg) -> events.add("h" + type + msg));
+        CareLink sender = new CareLink(false, key, (type, msg) -> events.add("s" + type + msg))) {
+      host.start("127.0.0.1");
+      assertTrue(events.poll(5, java.util.concurrent.TimeUnit.SECONDS).startsWith("hwaiting"));
+      sender.start("127.0.0.1");
+      for (int i = 0; i < 2; i++)
+        assertTrue(events.poll(5, java.util.concurrent.TimeUnit.SECONDS).contains("ready"));
+      assertTrue(sender.request("Please wait"));
+      assertFalse(sender.request("Yes"));
+      assertEquals("hrequestPlease wait", events.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+      assertFalse(sender.pending.isEmpty());
+      host.acknowledge();
+      assertEquals("sackOn my way", events.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+      assertTrue(sender.pending.isEmpty());
+      assertTrue(sender.request("हाँ"));
+      assertEquals("hrequestहाँ", events.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+    }
+  }
+
+  @Test
+  public void wrongSecretRejected() throws Exception {
+    java.util.concurrent.BlockingQueue<String> events =
+        new java.util.concurrent.LinkedBlockingQueue<>();
+    try (CareLink host = new CareLink(true, CareLink.token(), (type, msg) -> events.add(type));
+        CareLink sender = new CareLink(false, CareLink.token(), (type, msg) -> events.add(type))) {
+      host.start("127.0.0.1");
+      assertEquals("waiting", events.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+      sender.start("127.0.0.1");
+      assertEquals("lost", events.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+      assertFalse(sender.ready);
+    }
+  }
 }

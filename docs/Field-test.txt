@@ -7,7 +7,7 @@ First run
 Install the development APK on Android 8 or newer. Use an installed offline voice and check it in Settings. Check that the board works in airplane mode. Use a separate camera for the demo if a screen recorder occupies the microphone. Do not film participants or personal phrases without permission.
 
 Calibration
-Record phone model, Android version, case, surface, approximate tap distance, environment and setup time separately. Select Desk, Tray, Counter or Other in Settings. Place the device flat near the tap location. Train five isolated taps, then three short off-table sounds. Keep the placement fixed. Record unsuccessful calibrations and audio-only fallbacks. Do not silently remove them from the report.
+Record phone model, Android version, case, surface, approximate tap distance, environment and setup time separately. Select Desk, Tray, Counter or Other in Settings. Place the device flat near the tap location. Choose Full setup. Train five isolated taps, then three short off-table sounds. Keep the placement fixed. Record unsuccessful calibrations and audio-only fallbacks. Do not silently remove them from the report.
 
 Test lab
 1. Open Test lab while listening. Keep Mic + motion enabled when available. Select Test tap, wait for the countdown and make exactly one tap within the three-second window. Do not tap the phone. Choose Noise type before each distraction. Test noise uses the same window for a distraction.
@@ -17,8 +17,8 @@ Test lab
 5. Detection rate is accepted intended taps divided by all intended taps. False acceptance is accepted distraction trials divided by all distraction trials. Report counts with percentages. Median latency covers detected onset to classifier decision on accepted tap trials, excluding speech and scanning. It does not include input hardware delay. A trial is positive if at least one event passed. Compare per surface and report failures.
 6. Goals from the proposal are at least 90% detection, at most 5% false accepts and median detection under 300 ms. These are targets only. Twenty trials are exploratory.
 
-Version 1.2 export
-Earlier trials retain their original eight fields with blank additional columns. Filter version to 1.2 for the new session. The stimulus is manually labelled. The decision and peak describe the first accepted event, otherwise the first mic-only match or last rejection. Peak and threshold are changes in acceleration in m/s². A blank peak means no event. Calibration hits, maximum noise and median tap refer to setup. The model does not identify the person who tapped.
+Version 1.3 export
+Earlier trials retain their original eight fields with blank additional columns. Filter version to 1.3 for the new session. The stimulus is manually labelled. The decision and peak describe the first accepted event, otherwise the first mic-only match or last rejection. Peak and threshold are changes in acceleration in m/s². A blank peak means no event. Calibration hits, maximum noise and median tap refer to setup. The model does not identify the person who tapped.
 
 Communication task
 Ask consenting participants to choose five phrases with a partner. Record correct first choices, wrong spoken phrases, cancellations, elapsed time and help required. Compare with their usual method where appropriate. Stop on discomfort. Include a missed tap, background sound and a deliberate cancellation in evaluation. Do not claim clinical benefit.

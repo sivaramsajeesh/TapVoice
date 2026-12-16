@@ -25,6 +25,7 @@ public class UiTest {
     MainActivity a = ctl.get();
     CoreTest data = new CoreTest();
     a.mic = new Capture(a, a, false);
+    a.shortSetup = false;
     a.phase = MainActivity.LEARN;
     a.voice = false;
     for (Detector.Sample s : data.training()) {
@@ -116,7 +117,8 @@ public class UiTest {
             .get(a.rows.size() - 1)
             .startsWith("Desk,paired,noise,0,,1,123,1,Other,No matching vibration,0.0010,"));
     a.rows.add("Desk,audio,tap,1,106,1,106,1");
-    for (String line : a.csv().split("\n")) assertEquals(16, line.split(",", -1).length);
+    a.rows.add("Desk,audio,tap,1,106,1,106,1,Tap,Sound matched,0.1,0.1,3,0.1,0.1,1.2");
+    for (String line : a.csv().split("\n")) assertEquals(18, line.split(",", -1).length);
     assertTrue(a.labStats.getText().toString().contains("Same trials without motion"));
     a.rows.clear();
     a.saveRows();
@@ -180,5 +182,88 @@ public class UiTest {
     a.finishTrial();
     assertTrue(a.csv().contains("No sound detected"));
     ctl.pause().stop().destroy();
+  }
+
+  @Test
+  public void newModes() throws Exception {
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    a.show(3);
+    snap(a, "care");
+    a.show(0);
+    a.movement = 2;
+    assertFalse(a.profileKey().equals(a.profileFor("Desk", 0)));
+    a.mic = new Capture(a, a, false);
+    a.phase = MainActivity.LEARN;
+    CoreTest data = new CoreTest();
+    java.util.List<Detector.Sample> samples = data.training();
+    for (int i : new int[] {0, 1, 2, 5}) {
+      a.next = 0;
+      Detector.Sample s = samples.get(i);
+      a.sound(new Detector.Sample(a.now(), s.f, s.motion));
+    }
+    assertEquals(MainActivity.LISTEN, a.phase);
+    assertEquals(3, a.model.positives);
+    a.setMode(2);
+    a.voice = false;
+    a.cueIndex = 3;
+    a.cueDue = a.now() + 2500;
+    a.next = 0;
+    Detector.Sample e = data.make(true, 8, .5);
+    a.sound(new Detector.Sample(a.now(), e.f, .5));
+    assertEquals(3, a.choice.pending);
+    assertEquals(0, a.confirmed);
+    a.choice.lock = 0;
+    a.sound(new Detector.Sample(a.now(), e.f, .5));
+    assertEquals(1, a.confirmed);
+    a.rhythm.learning = 2;
+    for (int i = 0; i < 3; i++) {
+      a.rhythm.add(100);
+      a.rhythm.add(450);
+      a.rhythm.add(1300);
+      a.finishRhythm();
+    }
+    assertEquals(3, a.mode);
+    assertEquals(2, Rhythm.match(new double[] {350, 850}, a.bank()));
+    a.stopListening();
+    a.show(0);
+    a.care.event("ack", "On my way");
+    assertTrue(a.care.status.contains("On my way"));
+    ctl.pause().stop().destroy();
+  }
+
+  @Test
+  public void controlAndComparison() throws Exception {
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    a.model = new Detector.Model(new CoreTest().training());
+    a.voice = false;
+    a.mic = new Capture(a, a, false);
+    a.listen();
+    a.show(0);
+    a.story = true;
+    a.body.removeAllViews();
+    a.storyView();
+    a.next = 0;
+    a.nextPage();
+    assertEquals(1, a.storyIndex);
+    assertEquals(0, a.confirmed);
+    snap(a, "story");
+    a.show(1);
+    for (int i = 0; i < 5; i++) {
+      a.rows.add("Desk,paired,tap,1,106,1,106,1,Tap,Sound matched,0.1,0.1,3,0.1,0.1,1.3,Wrist,3");
+      a.rows.add("Desk,paired,noise,0,,0,,1,Clap,Rejected,0.1,0.1,3,0.1,0.1,1.3,Wrist,3");
+    }
+    assertTrue(a.comparison().contains("balance: Wrist"));
+    a.show(0);
+    a.background = true;
+    ctl.pause();
+    assertNotNull(a.mic);
+    a.background = false;
+    ctl.resume().pause();
+    assertNull(a.mic);
+    ctl.stop().destroy();
   }
 }
