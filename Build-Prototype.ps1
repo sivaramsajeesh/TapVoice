@@ -1,0 +1,43 @@
+param(
+ [string]$Jdk=$env:JAVA_HOME,
+ [string]$Sdk=$env:ANDROID_HOME,
+ [string]$BuildTools="$Sdk\build-tools\35.0.0",
+ [string]$Platform="$Sdk\platforms\android-35\android.jar"
+)
+$ErrorActionPreference="Stop"
+Push-Location $PSScriptRoot
+try {
+$env:JAVA_HOME=(Resolve-Path $Jdk).Path
+$env:Path="$env:JAVA_HOME\bin;"+$env:Path
+$bt=(Resolve-Path $BuildTools).Path
+$api=(Resolve-Path $Platform).Path
+$src="app/src/main"
+$build="build/manual-"+[guid]::NewGuid().ToString("N")
+New-Item -ItemType Directory -Force "$build/classes","$build/dex" | Out-Null
+function Confirm-ToolExit { if($LASTEXITCODE -ne 0){ throw "Build step failed with $LASTEXITCODE" } }
+$files=(Get-ChildItem "$src/java" -Recurse -Filter *.java).FullName
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$api;$bt/core-lambda-stubs.jar" -d "$build/classes" $files
+Confirm-ToolExit
+jar cf "$build/app.jar" -C "$build/classes" .
+Confirm-ToolExit
+& "$bt/aapt2.exe" compile --dir "$src/res" -o "$build/res.zip"
+Confirm-ToolExit
+(Get-Content -Raw "$src/AndroidManifest.xml").Replace('<manifest xmlns:', '<manifest package="in.tapvoice.app" android:versionCode="2" android:versionName="1.1" xmlns:') | Set-Content -Encoding utf8 "$build/AndroidManifest.xml"
+& "$bt/aapt2.exe" link -I $api --manifest "$build/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 -o "$build/tmp.apk" "$build/res.zip"
+Confirm-ToolExit
+java -cp "$bt/lib/d8.jar" com.android.tools.r8.D8 --lib $api --min-api 26 --output "$build/dex" "$build/app.jar"
+Confirm-ToolExit
+jar uf "$build/tmp.apk" -C "$build/dex" classes.dex
+Confirm-ToolExit
+& "$bt/zipalign.exe" -f -p 4 "$build/tmp.apk" "$build/aligned.apk"
+Confirm-ToolExit
+if (!(Test-Path build/dev.jks)){keytool -genkeypair -keystore build/dev.jks -keyalg RSA -keysize 2048 -validity 3650 -alias tapvoice -storepass android -keypass android -dname "CN=TapVoice Prototype,O=Android Development";Confirm-ToolExit}
+java -jar "$bt/lib/apksigner.jar" sign --ks build/dev.jks --ks-pass pass:android --key-pass pass:android --v4-signing-enabled false --out build/TapVoice.apk "$build/aligned.apk"
+Confirm-ToolExit
+java -jar "$bt/lib/apksigner.jar" verify --verbose build/TapVoice.apk
+Confirm-ToolExit
+& "$bt/aapt.exe" dump badging build/TapVoice.apk | Select-Object -First 14
+
+
+
+} finally { Pop-Location }

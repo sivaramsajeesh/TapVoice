@@ -1,0 +1,28 @@
+TAPVOICE   /   ANDROID FIELD TEST
+
+Purpose
+Can paired sensing reject more incidental sounds without making intended taps harder to detect? Can someone choose the intended phrase with less assistance?
+
+First run
+Install the development APK on Android 8 or newer. Use an installed offline voice and check it in Settings. Check that the board works in airplane mode. Use a separate camera for the demo if a screen recorder occupies the microphone. Do not film participants or personal phrases without permission.
+
+Calibration
+Record phone model, Android version, case, surface, approximate tap distance, environment and setup time separately. Select Desk, Tray, Counter or Other in Settings. Place the device flat near the tap location. Train five isolated taps, then three short off-table sounds. Keep the placement fixed. Record unsuccessful calibrations and audio-only fallbacks. Do not silently remove them from the report.
+
+Test lab
+1. Open Test lab while listening. Keep Mic + motion enabled when available. Select Test tap, wait for the countdown and make exactly one tap within the three-second window. Do not tap the phone. Test noise uses the same window for a distraction.
+2. Run 20 intended taps and 20 distractions per surface on three surfaces. Alternate order. Include five claps, five speech samples, five taps played from another speaker and five real knocks by another person on the same surface. Repeat in a different room if possible. Keep test examples separate from training. A no-sound trial that was meant to be a tap counts as a miss. If a trial was mistimed, note it and repeat separately.
+3. In paired mode, each row has an audio-only counterfactual. Compare the accepted and audio_only_accepted columns from the same paired rows. A missing vibration can remove a false positive or discard an intended tap. Report both outcomes. On audio-only surfaces report standalone results.
+4. Export CSV through the Android file picker. Export before clearing results or uninstalling. The dashboard pools all trials by surface label, so use separate exports and clear between phones or distinct test sessions.
+5. Detection rate is accepted intended taps divided by all intended taps. False acceptance is accepted distraction trials divided by all distraction trials. Report counts with percentages. Median latency covers detected onset to classifier decision on accepted tap trials, excluding speech and scanning. It does not include input hardware delay. A trial is positive if at least one event passed. Compare per surface and report failures.
+6. Goals from the proposal are at least 90% detection, at most 5% false accepts and median detection under 300 ms. These are targets only. Twenty trials are exploratory.
+
+Communication task
+Ask consenting participants to choose five phrases with a partner. Record correct first choices, wrong spoken phrases, cancellations, elapsed time and help required. Compare with their usual method where appropriate. Stop on discomfort. Include a missed tap, background sound and a deliberate cancellation in evaluation. Do not claim clinical benefit.
+
+Phone readiness
+Run continuous listening for ten minutes. Record battery change, device temperature indicators, memory and CPU using Android Studio Profiler. Confirm mic indicator disappears on Home, screen lock and Stop. Test denied permission, no offline voice, long custom phrases, larger text, rotation and returning from the background. Test again on the actual iQOO 16 if selected.
+
+Round 2 evidence
+Use the actual device and recorded outcomes. Show the same real event scored both ways. Avoid claiming a rejection if the device did not observe one. Explain why the motion check can fail on soft or isolated surfaces. Keep team identity, personal data and private credentials out of test exports.
+
