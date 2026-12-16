@@ -57,6 +57,17 @@ public class UiTest {
     MainActivity a = ctl.get();
     assertEquals("Yes", a.tiles[0].getText().toString());
     snap(a, "home");
+    a.surfaceButton.performClick();
+    android.app.AlertDialog dialog =
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+    assertTrue(dialog.isShowing());
+    dialog.dismiss();
+    a.large = true;
+    a.show(0);
+    snap(a, "large");
+    assertTrue(a.tiles[0].getTextSize() > 20);
+    a.large = false;
+    a.show(0);
     a.tiles[0].performClick();
     assertEquals(0, a.choice.pending);
     a.auxBtn.performClick();
@@ -100,7 +111,12 @@ public class UiTest {
     Detector.Sample air = data.make(true, 7, .001);
     a.recordEvent(air, a.model.predict(air, true), 123);
     a.finishTrial();
-    assertEquals("Desk,paired,noise,0,,1,123,1", a.rows.get(a.rows.size() - 1));
+    assertTrue(
+        a.rows
+            .get(a.rows.size() - 1)
+            .startsWith("Desk,paired,noise,0,,1,123,1,Other,No matching vibration,0.0010,"));
+    a.rows.add("Desk,audio,tap,1,106,1,106,1");
+    for (String line : a.csv().split("\n")) assertEquals(16, line.split(",", -1).length);
     assertTrue(a.labStats.getText().toString().contains("Same trials without motion"));
     a.rows.clear();
     a.saveRows();
@@ -136,5 +152,33 @@ public class UiTest {
         new FileOutputStream(new File(System.getProperty("tapvoice.screens"), file + ".png"))) {
       bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
     }
+  }
+
+  @Test
+  public void profileAndLab() throws Exception {
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    a.prefs
+        .edit()
+        .putString(a.profileKey(), new Detector.Model(new CoreTest().training()).encode())
+        .apply();
+    a.surface = "Tray";
+    a.loadProfile();
+    assertNull(a.model);
+    a.surface = "Desk";
+    a.loadProfile();
+    assertTrue(a.fused());
+    assertNull(a.mic);
+    a.mic = new Capture(a, a, false);
+    a.mic.latest = a.now();
+    a.phase = MainActivity.LISTEN;
+    a.show(1);
+    snap(a, "active");
+    a.trial(true);
+    assertFalse(a.negative.isEnabled());
+    a.finishTrial();
+    assertTrue(a.csv().contains("No sound detected"));
+    ctl.pause().stop().destroy();
   }
 }

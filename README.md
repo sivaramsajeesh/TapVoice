@@ -8,6 +8,12 @@ Android 8.0 and newer. This is a development-signed prototype. The microphone is
 
 <p><img src="docs/board.png" width="30%" alt="TapVoice phrase board"> <img src="docs/lab.png" width="30%" alt="Sensor comparison lab"> <img src="docs/settings.png" width="30%" alt="Language and scanning preferences"></p>
 
+## Version 1.2
+
+Choose Desk, Tray, Counter or Other at the top of Speak. Each slot remembers one calibration locally. Resume only with the same placement. Retrain after moving the phone or changing cases. Settings → Large phrases enlarges the tiles and hides the decorative wave on Speak.
+
+Test lab shows live microphone and accelerometer levels. The motion meter fills at the learned threshold. The live peak covers 350 ms, while classification uses a shorter window around sound onset. Select a noise type before Test noise. Paired results count distractions blocked and intended taps lost to the motion check.
+
 ## First conversation
 
 1. Rest a phone flat on a firm surface within sight. Check **Settings → Language** and **Test local voice**. English, Hindi and Malayalam have editable boards. Install the relevant offline Android voice if necessary. Navigation and calibration instructions are in English.
@@ -20,7 +26,7 @@ Android 8.0 and newer. This is a development-signed prototype. The microphone is
 
 - Capture reads mono PCM at 16 kHz in 10 ms frames. A rolling noise estimate gates short impacts. Each detected onset yields a 120 ms feature window. The microphone and accelerometer share an elapsed-realtime clock for approximate alignment.
 - Detector measures zero crossings, waveform differences, energy decay, peak magnitude, peak timing and early energy. A two-neighbour distance score with a per-calibration threshold and nearest-distraction margin rejects ambiguous events. Leave-one-out checks reject inconsistent training sets. No downloaded model or cloud service is required.
-- If at least four of five examples exceed the vibration threshold relative to distractors, automatic mode checks peak acceleration change near the acoustic onset. Loss of paired motion pauses recognition. A knock from another person on the same surface can still pass.
+- The motion threshold uses the second-weakest tap and strongest background peak, bounded below by a noise margin and a 0.004 m/s² floor. It measures changes between successive acceleration vectors. If at least four of five taps reach the threshold, automatic mode checks peak acceleration change near the acoustic onset. Loss of paired motion pauses recognition. A knock from another person on the same surface can still pass.
 - Choice uses the phrase highlighted at estimated onset, requires confirmation, rejects stale events and lets previews expire. Listening is gated during speech and briefly after touchscreen contact.
 - Test lab scores the same paired trial twice. The microphone-only reference uses the same features with the motion condition removed. The exported CSV preserves both decisions. See [field protocol](docs/Field-test.txt).
 
@@ -38,11 +44,11 @@ The supplied prototype APK was built directly with JDK 17 and Android SDK tools,
 
 ## Validation status
 
-Eight core tests exercise generated signals, motion fallback, distraction rejection, ambiguous calibration, silence, scan timing, grouped input and confirmation. Four Android tests run on each of two SDK versions and cover screens, permission prompts, calibration with injected examples, confirmation, comparison records and lifecycle cleanup. No physical-user accuracy, energy, timing or speech-quality result is claimed.
+Ten core tests exercise generated signals, motion fallback, distraction rejection, ambiguous calibration, silence, scan timing, grouped input and confirmation. Five Android tests run on each of two SDK versions and cover screens, permission prompts, calibration with injected examples, confirmation, comparison records and lifecycle cleanup. No physical-user accuracy, energy, timing or speech-quality result is claimed.
 
 ## Privacy and appropriate use
 
-The sole requested permission is RECORD_AUDIO. There is no camera, network permission or background recording service. Calibration features stay in RAM. Personal phrases, preferences and labelled test outcomes stay in private app storage. Only the user-selected CSV destination receives exported data. Speech is delegated to an installed Android voice designated local. The screen stays awake during active listening. Stop the microphone when finished.
+The sole requested permission is RECORD_AUDIO. There is no camera, network permission or background recording service. Numerical calibration features for up to four surfaces stay in private storage until replaced or forgotten. Raw audio is never saved. Personal phrases, preferences and labelled test outcomes stay in private app storage. Only the user-selected CSV destination receives exported data. Speech is delegated to an installed Android voice designated local. The screen stays awake during active listening. Stop the microphone when finished.
 
 This is experimental partner-assisted communication. It requires a repeatable tap and the ability to follow a visual highlight. Keep another communication method available. It is unsuitable for emergencies or consent decisions.
 

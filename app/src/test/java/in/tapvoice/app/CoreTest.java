@@ -118,4 +118,27 @@ public class CoreTest {
     assertEquals(-1, c.tap(800, 930, 2600, false));
     assertEquals(-1, c.pending);
   }
+
+  @Test
+  public void faintButDistinctMotion() {
+    List<Detector.Sample> samples = training();
+    for (int i = 0; i < 5; i++) samples.set(i, make(true, i, .018));
+    Detector.Model m = new Detector.Model(samples);
+    assertTrue(m.paired);
+    assertTrue(m.threshold > .006 && m.threshold < .018);
+    assertFalse(m.predict(make(true, 10, .006), true).accepted);
+    assertTrue(m.predict(make(true, 10, .018), true).accepted);
+    samples.set(7, make(false, 7, .017));
+    assertFalse(new Detector.Model(samples).paired);
+  }
+
+  @Test
+  public void profileRoundTrip() {
+    Detector.Model m = new Detector.Model(training());
+    Detector.Model restored = Detector.Model.decode(m.encode());
+    assertEquals(m.threshold, restored.threshold, 0);
+    assertEquals(m.encode(), restored.encode());
+    assertNull(Detector.Model.decode("v1,0"));
+    assertNull(Detector.Model.decode(m.encode().replace("0.31", "NaN")));
+  }
 }

@@ -35,6 +35,40 @@ final class Detector {
     final Sample[] set;
     final double radius, threshold;
     final boolean paired;
+    final int matches;
+    final double background, tapMedian;
+
+    String encode() {
+      StringBuilder out = new StringBuilder("v1");
+      for (Sample e : set) {
+        out.append(",").append(e.motion);
+        for (double x : e.f) out.append(",").append(x);
+      }
+      return out.toString();
+    }
+
+    static Model decode(String data) {
+      String[] fields = data.split(",", -1);
+      if (fields.length != 65 || !fields[0].equals("v1")) return null;
+      java.util.ArrayList<Sample> list = new java.util.ArrayList<>();
+      try {
+        for (int i = 1; i < 65; i += 8) {
+          double m = Double.parseDouble(fields[i]);
+          if (!Double.isFinite(m) || m < 0) return null;
+          double[] f = new double[7];
+          for (int j = 0; j < 7; j++) {
+            f[j] = Double.parseDouble(fields[i + j + 1]);
+            if (!Double.isFinite(f[j])) return null;
+          }
+          list.add(new Sample(0, f, m));
+        }
+        Model model = new Model(list);
+        return model.reliableExamples() >= 3 ? model : null;
+      } catch (NumberFormatException ignored) {
+        return null;
+      }
+    }
+
     static final double[] SCALE = {.10, .27, .18, .18, .20, 1.7, .20};
 
     static double distance(Sample a, Sample b) {
@@ -62,8 +96,16 @@ final class Detector {
       Arrays.sort(mv);
       Arrays.sort(ambient);
       radius = Math.max(1.15, Math.min(3.6, nearest[2] * 2.35 + .48));
-      threshold = Math.max(.032, Math.max(ambient[1] * 2.4, mv[2] * .19));
-      paired = mv[1] >= threshold;
+      // Require separation from all three off-table samples and typical sensor jitter.
+      // Place the decision boundary inside the gap, even for low-amplitude surfaces.
+      background = ambient[2];
+      tapMedian = mv[2];
+      double minimum = Math.max(.004, Math.max(background * 1.15, ambient[1] * 1.45));
+      threshold = Math.max(minimum, background + .40 * Math.max(0, mv[1] - background));
+      int hits = 0;
+      for (double peak : mv) if (peak >= threshold) hits++;
+      matches = hits;
+      paired = matches >= 4;
     }
 
     // Hold each tap out of its own training set to spot ambiguous calibration.
@@ -93,7 +135,7 @@ final class Detector {
       if (d + .14 >= other) return new Verdict(false, "Similar to background", d);
       if (useMotion && paired && s.motion < threshold)
         return new Verdict(false, "No matching vibration", d);
-      return new Verdict(true, "Tap recognised", d);
+      return new Verdict(true, useMotion && paired ? "Sound + motion matched" : "Sound matched", d);
     }
   }
 

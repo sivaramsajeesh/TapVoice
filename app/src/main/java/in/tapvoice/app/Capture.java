@@ -71,12 +71,16 @@ final class Capture implements SensorEventListener {
     z = c;
   }
 
-  void dispatch(Detector.Sample s) {
-    if (!running || s.time < ignoreBefore || time() - s.time > 490) return;
+  double recentPeak(long start, long end) {
     double peak = 0;
     for (int i = 0; i < stamps.length; i++)
-      if (stamps[i] >= s.time - 100 && stamps[i] <= s.time + 105)
-        peak = Math.max(peak, readings[i]);
+      if (stamps[i] >= start && stamps[i] <= end) peak = Math.max(peak, readings[i]);
+    return peak;
+  }
+
+  void dispatch(Detector.Sample s) {
+    if (!running || s.time < ignoreBefore || time() - s.time > 490) return;
+    double peak = recentPeak(s.time - 100, s.time + 105);
     sink.sound(new Detector.Sample(s.time, s.f, peak));
   }
 
