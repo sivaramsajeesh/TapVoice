@@ -118,7 +118,7 @@ public class UiTest {
             .startsWith("Desk,paired,noise,0,,1,123,1,Other,No matching vibration,0.0010,"));
     a.rows.add("Desk,audio,tap,1,106,1,106,1");
     a.rows.add("Desk,audio,tap,1,106,1,106,1,Tap,Sound matched,0.1,0.1,3,0.1,0.1,1.2");
-    for (String line : a.csv().split("\n")) assertEquals(18, line.split(",", -1).length);
+    for (String line : a.csv().split("\n")) assertEquals(19, line.split(",", -1).length);
     assertTrue(a.labStats.getText().toString().contains("Same trials without motion"));
     a.rows.clear();
     a.saveRows();
@@ -265,5 +265,88 @@ public class UiTest {
     ctl.resume().pause();
     assertNull(a.mic);
     ctl.stop().destroy();
+  }
+
+  @Test
+  public void directBoardAndGuidedRun() throws Exception {
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    CoreTest data = new CoreTest();
+    a.chooseBoard(1);
+    a.setMode(4);
+    a.voice = false;
+    a.choosePin(1);
+    assertEquals("I need water", a.words[1]);
+    String pattern = a.rhythmKey(0);
+    a.chooseBoard(2);
+    assertNotEquals(pattern, a.rhythmKey(0));
+    a.chooseBoard(1);
+    assertEquals(1, a.pinned);
+    a.language = 3;
+    a.loadWords();
+    assertEquals("இங்கே வாருங்கள்", a.words[0]);
+    a.care.event("ack", "On my way");
+    assertTrue(a.care.status.contains("வருகிறேன்"));
+    a.language = 0;
+    a.loadWords();
+    a.model = new Detector.Model(data.training());
+    a.mic = new Capture(a, a, false);
+    a.listen();
+    a.show(0);
+    snap(a, "pinned");
+    a.next = 0;
+    Detector.Sample e = data.make(true, 8, .5);
+    a.sound(new Detector.Sample(a.now(), e.f, .5));
+    assertEquals(1, a.choice.pending);
+    assertEquals(0, a.confirmed);
+    a.choice.lock = 0;
+    a.sound(new Detector.Sample(a.now(), e.f, .5));
+    assertEquals("I need water", a.spoken);
+    a.show(1);
+    a.toggleRun();
+    for (int j = 0; j < 10; j++) {
+      assertTrue(a.testing);
+      assertTrue(a.run.active);
+      if (a.target) a.recordEvent(e, a.model.predict(e, true), 130);
+      a.finishTrial();
+      if (j < 9) a.guidedStep();
+    }
+    assertFalse(a.run.active);
+    assertEquals(10, a.rows.size());
+    assertTrue(a.runReport.getText().toString().contains("5 / 5 movements"));
+    assertTrue(a.runReport.getText().toString().contains("0 / 5 distractions"));
+    for (String row : a.csv().split("\n")) assertEquals(19, row.split(",", -1).length);
+    a.toggleRun();
+    a.toggleRun();
+    assertEquals(10, a.rows.size());
+    assertFalse(a.testing);
+    ctl.pause().stop().destroy();
+  }
+
+  @Test
+  public void previousProfileAndCareStates() {
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    Detector.Model prior = new Detector.Model(new CoreTest().training());
+    a.prefs.edit().putString(a.profileKey(), prior.encode()).apply();
+    a.training = true;
+    a.model = null;
+    a.failure("Unclear examples.");
+    assertNotNull(a.model);
+    assertTrue(a.notice.contains("retained"));
+    a.care.waiting = true;
+    a.care.event("delivered", "Delivered");
+    assertTrue(a.care.waiting);
+    assertEquals("", a.care.announcement);
+    a.care.event("cancelled", "Request withdrawn");
+    assertFalse(a.care.waiting);
+    assertEquals("Request withdrawn", a.care.announcement);
+    a.care.waiting = true;
+    a.care.event("lost", "Disconnected");
+    assertTrue(a.care.status.contains("No acknowledgement"));
+    assertFalse(a.care.waiting);
+    ctl.pause().stop().destroy();
   }
 }

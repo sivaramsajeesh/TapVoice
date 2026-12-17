@@ -17,8 +17,14 @@ Test lab
 5. Detection rate is accepted intended taps divided by all intended taps. False acceptance is accepted distraction trials divided by all distraction trials. Report counts with percentages. Median latency covers detected onset to classifier decision on accepted tap trials, excluding speech and scanning. It does not include input hardware delay. A trial is positive if at least one event passed. Compare per surface and report failures.
 6. Goals from the proposal are at least 90% detection, at most 5% false accepts and median detection under 300 ms. These are targets only. Twenty trials are exploratory.
 
-Version 1.3 export
-Earlier trials retain their original eight fields with blank additional columns. Filter version to 1.3 for the new session. The stimulus is manually labelled. The decision and peak describe the first accepted event, otherwise the first mic-only match or last rejection. Peak and threshold are changes in acceleration in m/s². A blank peak means no event. Calibration hits, maximum noise and median tap refer to setup. The model does not identify the person who tapped.
+Version 1.4 export
+Earlier trials retain their original fields with blank additional columns. Filter version to 1.4 and use run_id to isolate a guided check. The stimulus is prompted for guided checks and manually labelled otherwise. A blank run_id indicates a manual or earlier trial. The decision and peak describe the first accepted event, otherwise the first mic-only match or last rejection. Peak and threshold are changes in acceleration in m/s². A blank peak means no event. Calibration hits, maximum noise and median tap refer to setup. The model does not identify the person who tapped.
+
+Guided check
+Start 10 trials while listening. Follow the live prompt. Wait until the action window is open. The run uses five intended movements, two claps, two speech samples and one distant knock. Record any missed instructions. A stopped run retains completed rows. Run a second profile and compare comfort and errors, including the microphone-only counterfactual on paired rows.
+
+Care test
+Install 1.4 on both phones. Pair on the same trusted Wi-Fi. First confirm a request by touch. Check delivery and wait before replying. Verify that only a human reply triggers an acknowledgement. Next use a pinned phrase from the surface. Withdraw an unanswered request, then disconnect while waiting for another reply. Confirm no false acknowledgement appears. Never film pairing secrets.
 
 Communication task
 Ask consenting participants to choose five phrases with a partner. Record correct first choices, wrong spoken phrases, cancellations, elapsed time and help required. Compare with their usual method where appropriate. Stop on discomfort. Include a missed tap, background sound and a deliberate cancellation in evaluation. Do not claim clinical benefit.

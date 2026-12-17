@@ -171,13 +171,32 @@ public class CoreTest {
         assertTrue(events.poll(5, java.util.concurrent.TimeUnit.SECONDS).contains("ready"));
       assertTrue(sender.request("Please wait"));
       assertFalse(sender.request("Yes"));
-      assertEquals("hrequestPlease wait", events.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+      String one = events.poll(5, java.util.concurrent.TimeUnit.SECONDS),
+          two = events.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+      String delivery = one.startsWith("s") ? one : two;
+      assertEquals("hrequestPlease wait", one.startsWith("h") ? one : two);
+      assertEquals("sdeliveredDelivered to caregiver phone", delivery);
       assertFalse(sender.pending.isEmpty());
       host.acknowledge();
-      assertEquals("sackOn my way", events.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+      assertEquals(
+          new HashSet<>(Arrays.asList("sackOn my way", "hseenReply delivered")), takeTwo(events));
       assertTrue(sender.pending.isEmpty());
+
       assertTrue(sender.request("हाँ"));
-      assertEquals("hrequestहाँ", events.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+      assertTrue(takeTwo(events).contains("hrequestहाँ"));
+      assertTrue(sender.withdraw());
+      assertEquals(
+          new HashSet<>(
+              Arrays.asList("hcancelledRequest withdrawn", "scancelledRequest withdrawn")),
+          takeTwo(events));
+      assertFalse(host.reply(2));
+      assertTrue(sender.request("വെള്ളം"));
+      assertTrue(takeTwo(events).contains("hrequestവെള്ളം"));
+      assertTrue(host.reply(3));
+      assertFalse(host.reply(0));
+      assertEquals(
+          new HashSet<>(Arrays.asList("sackI cannot come right now", "hseenReply delivered")),
+          takeTwo(events));
     }
   }
 
@@ -193,5 +212,39 @@ public class CoreTest {
       assertEquals("lost", events.poll(5, java.util.concurrent.TimeUnit.SECONDS));
       assertFalse(sender.ready);
     }
+  }
+
+  static Set<String> takeTwo(java.util.concurrent.BlockingQueue<String> q) throws Exception {
+    return new HashSet<>(
+        Arrays.asList(
+            q.poll(5, java.util.concurrent.TimeUnit.SECONDS),
+            q.poll(5, java.util.concurrent.TimeUnit.SECONDS)));
+  }
+
+  @Test
+  public void staleRepliesNeverConfirmNewRequests() throws Exception {
+    try (CareLink sender =
+        new CareLink(false, CareLink.token(), (t, m) -> fail("Unexpected confirmation"))) {
+      sender.pending = CareLink.token();
+      try {
+        sender.handle("ACK " + CareLink.token() + " 0");
+        fail("accepted stale response");
+      } catch (java.io.IOException expected) {
+      }
+      assertFalse(sender.pending.isEmpty());
+    }
+  }
+
+  @Test
+  public void offlinePairing() throws Exception {
+    Pairing p = new Pairing("192.168.1.3", CareLink.token());
+    int[] pixels = p.pixels(512);
+    assertEquals(p.payload(), Pairing.decode(pixels, 512, 512).payload());
+    assertNull(Pairing.parse("TAPVOICE-2|8.8.8.8|" + p.code));
+    assertNull(Pairing.parse("TAPVOICE-2|127.0.0.1|" + p.code));
+    assertNull(Pairing.parse("TAPVOICE-2|192.168.2.261|" + p.code));
+    assertNull(Pairing.parse("TAPVOICE-2|192.168.0.2|abc"));
+    assertNull(Pairing.parse("https://example.com/"));
+    assertNull(Pairing.decode(new int[400 * 400], 400, 400));
   }
 }

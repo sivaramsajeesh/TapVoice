@@ -14,18 +14,21 @@ $api=(Resolve-Path $Platform).Path
 $src="app/src/main"
 $build="build/manual-"+[guid]::NewGuid().ToString("N")
 New-Item -ItemType Directory -Force "$build/classes","$build/dex" | Out-Null
+$qr="build/core-3.5.3.jar"
+if(!(Test-Path $qr)){Invoke-WebRequest -UseBasicParsing -Uri "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar" -OutFile $qr}
+if((Get-FileHash $qr -Algorithm SHA256).Hash -ne "8D8064C1636FDAEF7189DD9055C7D59950A8940A12F2293956446EC3C109FD82"){throw "Incorrect ZXing core checksum"}
 function Confirm-ToolExit { if($LASTEXITCODE -ne 0){ throw "Build step failed with $LASTEXITCODE" } }
 $files=(Get-ChildItem "$src/java" -Recurse -Filter *.java).FullName
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$api;$bt/core-lambda-stubs.jar" -d "$build/classes" $files
+javac -classpath $qr -encoding UTF-8 -source 8 -target 8 -bootclasspath "$api;$bt/core-lambda-stubs.jar" -d "$build/classes" $files
 Confirm-ToolExit
 jar cf "$build/app.jar" -C "$build/classes" .
 Confirm-ToolExit
 & "$bt/aapt2.exe" compile --dir "$src/res" -o "$build/res.zip"
 Confirm-ToolExit
-(Get-Content -Raw "$src/AndroidManifest.xml").Replace('<manifest xmlns:', '<manifest package="in.tapvoice.app" android:versionCode="4" android:versionName="1.3" xmlns:') | Set-Content -Encoding utf8 "$build/AndroidManifest.xml"
+(Get-Content -Raw "$src/AndroidManifest.xml").Replace('<manifest xmlns:', '<manifest package="in.tapvoice.app" android:versionCode="5" android:versionName="1.4" xmlns:') | Set-Content -Encoding utf8 "$build/AndroidManifest.xml"
 & "$bt/aapt2.exe" link -I $api --manifest "$build/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 -o "$build/tmp.apk" "$build/res.zip"
 Confirm-ToolExit
-java -cp "$bt/lib/d8.jar" com.android.tools.r8.D8 --lib $api --min-api 26 --output "$build/dex" "$build/app.jar"
+java -cp "$bt/lib/d8.jar" com.android.tools.r8.D8 --lib $api --min-api 26 --output "$build/dex" "$build/app.jar" $qr
 Confirm-ToolExit
 jar uf "$build/tmp.apk" -C "$build/dex" classes.dex
 Confirm-ToolExit

@@ -26,12 +26,122 @@ public final class MainActivity extends Activity implements Capture.Sink {
       SOFT = 0xffe8dfd7,
       BORDER = 0xffded8ce,
       ORANGE = 0xfff64d1e;
-  static final String[] CODES = {"en", "hi", "ml"}, LANGS = {"English", "हिन्दी", "മലയാളം"};
+  static final String[] CODES = {"en", "hi", "ml", "ta"},
+      LANGS = {"English", "हिन्दी", "മലയാളം", "தமிழ்"};
   static final String[][] DEFAULTS = {
     {"Yes", "No", "Please wait", "I need a break", "Please repeat", "Come closer"},
     {"हाँ", "नहीं", "ज़रा रुकिए", "मुझे आराम चाहिए", "फिर से कहिए", "पास आइए"},
-    {"അതെ", "ഇല്ല", "കാത്തിരിക്കൂ", "വിശ്രമം വേണം", "വീണ്ടും പറയൂ", "അടുത്തു വരൂ"}
+    {"അതെ", "ഇല്ല", "കാത്തിരിക്കൂ", "വിശ്രമം വേണം", "വീണ്ടും പറയൂ", "അടുത്തു വരൂ"},
+    {
+      "ஆம்",
+      "இல்லை",
+      "கொஞ்சம் பொறுங்கள்",
+      "எனக்கு ஓய்வு வேண்டும்",
+      "மீண்டும் சொல்லுங்கள்",
+      "அருகில் வாருங்கள்"
+    }
   };
+  static final String[][] NEEDS = {
+    {
+      "Please come here",
+      "I need water",
+      "Help me sit up",
+      "Please adjust my pillow",
+      "I feel uncomfortable",
+      "Thank you"
+    },
+    {
+      "यहाँ आइए",
+      "मुझे पानी चाहिए",
+      "बैठने में मदद कीजिए",
+      "तकिया ठीक कर दीजिए",
+      "मुझे परेशानी हो रही है",
+      "धन्यवाद"
+    },
+    {
+      "ഇവിടെ വരൂ",
+      "എനിക്ക് വെള്ളം വേണം",
+      "ഇരിക്കാൻ സഹായിക്കൂ",
+      "തലയണ ശരിയാക്കൂ",
+      "എനിക്ക് അസ്വസ്ഥതയുണ്ട്",
+      "നന്ദി"
+    },
+    {
+      "இங்கே வாருங்கள்",
+      "எனக்குத் தண்ணீர் வேண்டும்",
+      "உட்கார உதவுங்கள்",
+      "தலையணையைச் சரி செய்யுங்கள்",
+      "எனக்கு அசௌகரியமாக இருக்கிறது",
+      "நன்றி"
+    }
+  };
+  static final String[][] CLASSROOM = {
+    {
+      "I have a question",
+      "I know the answer",
+      "Please slow down",
+      "I need help",
+      "Please explain again",
+      "I am finished"
+    },
+    {
+      "मेरा एक सवाल है",
+      "मुझे जवाब पता है",
+      "धीरे बोलिए",
+      "मुझे मदद चाहिए",
+      "फिर से समझाइए",
+      "मेरा काम पूरा हुआ"
+    },
+    {
+      "ഒരു ചോദ്യം ഉണ്ട്",
+      "എനിക്ക് ഉത്തരം അറിയാം",
+      "പതുക്കെ പറയൂ",
+      "സഹായം വേണം",
+      "വീണ്ടും വിശദീകരിക്കൂ",
+      "ഞാൻ പൂർത്തിയാക്കി"
+    },
+    {
+      "எனக்கு ஒரு கேள்வி உள்ளது",
+      "எனக்குப் பதில் தெரியும்",
+      "மெதுவாகப் பேசுங்கள்",
+      "எனக்கு உதவி வேண்டும்",
+      "மீண்டும் விளக்குங்கள்",
+      "முடித்துவிட்டேன்"
+    }
+  };
+  static final String[] BOARDS = {"Everyday", "Care needs", "Classroom"};
+  static final int[] DURATIONS = {5000, 8000, 12000, 20000};
+  int board, pinned, window;
+
+  String boardKey() {
+    return lang() + (board == 0 ? "" : "_b" + board + "_");
+  }
+
+  void chooseBoard(int n) {
+    board = n;
+    prefs.edit().putInt("board", n).apply();
+    loadWords();
+  }
+
+  void choosePin(int n) {
+    pinned = n;
+    prefs.edit().putInt("pin." + boardKey(), n).apply();
+  }
+
+  void boardPicker() {
+    new AlertDialog.Builder(this)
+        .setTitle("Phrase board")
+        .setSingleChoiceItems(
+            BOARDS,
+            board,
+            (d, i) -> {
+              d.dismiss();
+              chooseBoard(i);
+              show(page);
+            })
+        .show();
+  }
+
   static final int[] SPEED = {1600, 2600, 4000, 6000};
   final Handler handler = new Handler(Looper.getMainLooper());
   SharedPreferences prefs;
@@ -244,7 +354,9 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void loadWords() {
-    for (int i = 0; i < 6; i++) words[i] = prefs.getString(lang() + i, DEFAULTS[language][i]);
+    String[][] defaults = board == 1 ? NEEDS : board == 2 ? CLASSROOM : DEFAULTS;
+    pinned = prefs.getInt("pin." + boardKey(), board == 0 ? 5 : 0);
+    for (int i = 0; i < 6; i++) words[i] = prefs.getString(boardKey() + i, defaults[language][i]);
   }
 
   @Override
@@ -261,6 +373,9 @@ public final class MainActivity extends Activity implements Capture.Sink {
     movement = prefs.getInt("movement", 0);
     mode = prefs.getInt("mode", quick ? 1 : 0);
     shortSetup = prefs.getBoolean("shortSetup", true);
+    board = prefs.getInt("board", 0);
+    window = prefs.getInt("window", 1);
+    choice.duration = DURATIONS[window];
     care = new Care(this);
     loadProfile();
     loadWords();
@@ -332,6 +447,12 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void show(int p) {
+    if (run.active) {
+      run.stop();
+      lastResult = "Guided check stopped · Completed trials kept";
+    }
+    guideButton = null;
+    runReport = null;
     story = false;
     if (p != 3 && care.receiving()) care.close();
     if (p != 0 && background) endBackground();
@@ -344,6 +465,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
     cueDue = now() + 750;
     rhythm.reset();
     care.banner = null;
+    care.withdrawButton = null;
     testing = false;
     page = p;
     choice.clear(now());
@@ -502,6 +624,9 @@ public final class MainActivity extends Activity implements Capture.Sink {
       care.banner.setBackground(bg(INK, 13, 0));
       care.banner.setPadding(dp(12), dp(10), dp(12), dp(10));
       care.banner.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+      care.withdrawButton = add(body, button("Withdraw request", PALE, RUST, care::withdraw), 5);
+      care.withdrawButton.setVisibility(
+          care.waiting && !care.withdrawing ? View.VISIBLE : View.GONE);
     }
     LinearLayout hero = add(body, box(false), 10);
     hero.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -514,6 +639,15 @@ public final class MainActivity extends Activity implements Capture.Sink {
     pickRow = picks;
     surfaceButton.setContentDescription(
         "Change surface, " + surface + (model == null ? ", new" : ", saved"));
+    boardSwitch =
+        add(
+            hero,
+            button(
+                BOARDS[board] + "   ·   " + LANGS[language] + "    ▾",
+                WHITE,
+                RUST,
+                this::boardPicker),
+            5);
     setupCount = text(hero, "", 11, RUST, true, 0);
     setupCount.setLetterSpacing(.12f);
     title = text(hero, "", 30, INK, true, 5);
@@ -571,7 +705,9 @@ public final class MainActivity extends Activity implements Capture.Sink {
         label(
             LANGS[language]
                 + "  •  "
-                + (mode == 2 ? "Audio" : mode == 3 ? "Rhythm" : quick ? "2 / 3 taps" : "Scan"),
+                + (mode == 2
+                    ? "Audio"
+                    : mode == 3 ? "Rhythm" : mode == 4 ? "Pinned" : quick ? "2 / 3 taps" : "Scan"),
             13,
             RUST,
             true));
@@ -686,8 +822,17 @@ public final class MainActivity extends Activity implements Capture.Sink {
         "1   Place the phone on a firm surface. Keep the microphone clear.\n\n"
             + "2   Follow the prompts for separate movements and background sounds away from"
             + " the surface.\n\n"
-            + "3   Wait for a phrase to light up. Tap once to choose and again to confirm. Let it"
-            + " expire to cancel.");
+            + "3   "
+            + new String[] {
+                  "Move when a phrase lights up. Move again to confirm.",
+                  "Use two or three taps. Repeat the group to confirm.",
+                  "Listen to an option. Move after the voice finishes, then confirm after the"
+                      + " preview.",
+                  "Use Listening tools to teach a rhythm. Repeat it after the preview.",
+                  "Move once for your pinned phrase and again to confirm."
+                }
+                [mode]
+            + " Wait to cancel.");
     info(
         guide,
         "For everyday communication with a partner. Nearby knocks can cause mistakes. Keep an"
@@ -751,9 +896,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
                       ? "Touch the same phrase again to confirm."
                       : "Tap again to speak. Wait to cancel.";
       if (mode == 3 && mic != null) c = "Repeat the rhythm to confirm or wait to cancel.";
-      if (mode == 2 && mic != null)
+      if ((mode == 2 || mode == 4) && mic != null)
         c = cueBusy ? "Listen for the preview…" : "Move again to confirm or wait to cancel.";
-      pct = (int) Math.max(0, (choice.until - t) / 8);
+      if (cueBusy) a = "YOUR CHOICE";
+      pct = cueBusy ? 1000 : (int) Math.max(0, (choice.until - t) * 1000 / choice.duration);
     } else if (phase == LISTEN) {
       a =
           (fused() ? "PAIRED INPUT" : "AUDIO ONLY")
@@ -777,6 +923,12 @@ public final class MainActivity extends Activity implements Capture.Sink {
                 ? 0
                 : (int) Math.max(0, Math.min(1000, (cueDue - t) * 1000 / SPEED[speedIndex]));
       }
+      if (mode == 4) {
+        a = "PINNED   /   " + MOVES[movement].toUpperCase(Locale.ROOT);
+        b = words[pinned];
+        c = "Move once to preview. Move again to confirm, or wait to cancel.";
+        pct = 0;
+      }
       if (mode == 3) {
         b = "Your rhythms";
         c = "Use a saved rhythm or scroll down to teach one.";
@@ -797,6 +949,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
     }
     boolean canChange = mic == null && !speaking && hold <= t && pending < 0;
     pickRow.setVisibility(canChange ? View.VISIBLE : View.GONE);
+    boardSwitch.setVisibility(canChange ? View.VISIBLE : View.GONE);
     setupCount.setVisibility(canChange ? View.GONE : View.VISIBLE);
     set(setupCount, a);
     set(title, b);
@@ -830,7 +983,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
         && !speaking
         && hold <= t
         && (mode >= 2 || rhythm.learning >= 0))
-      high = mode == 2 && rhythm.learning < 0 ? cueIndex : -1;
+      high = rhythm.learning >= 0 ? -1 : mode == 2 ? cueIndex : mode == 4 ? pinned : -1;
     if (high != painted) {
       painted = high;
       for (int i = 0; i < 6; i++) {
@@ -919,6 +1072,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
     endBackground();
     cueBusy = false;
     rhythm.reset();
+    if (training && model == null && prefs.contains(profileKey())) loadProfile();
     if (mic != null) mic.stop();
     mic = null;
     phase = REST;
@@ -933,8 +1087,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   @Override
   public void failure(String cause) {
+    boolean restoring = training && model == null;
     stopListening();
-    notice = cause;
+    if (restoring) loadProfile();
+    notice = cause + (restoring && model != null ? " Previous profile retained." : "");
     show(0);
   }
 
@@ -1006,8 +1162,16 @@ public final class MainActivity extends Activity implements Capture.Sink {
         return;
       }
       if (rhythm.learning >= 0 || mode == 3) rhythm.add(e.time);
-      else if (mode == 2) {
-        if (!cueBusy && cueIndex >= 0 && e.time >= cueOpen && e.time <= cueDue) {
+      else if (mode == 4) {
+        if (e.time < choice.lock || e.time < choice.start) return;
+        outcome(choice.choose(pinned, e.time, now()));
+        if (choice.pending >= 0) preview();
+      } else if (mode == 2) {
+        if (!cueBusy
+            && cueIndex >= 0
+            && e.time >= cueOpen
+            && e.time <= cueDue
+            && e.time >= choice.lock) {
           int pick = choice.pending >= 0 ? choice.pending : cueIndex;
           outcome(choice.choose(pick, e.time, now()));
           if (choice.pending >= 0) preview();
@@ -1057,7 +1221,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   @Override
   public boolean dispatchTouchEvent(MotionEvent e) {
-    if (mic != null && !speaking && e.getActionMasked() == MotionEvent.ACTION_DOWN)
+    if (mic != null
+        && !speaking
+        && (e.getActionMasked() == MotionEvent.ACTION_DOWN
+            || e.getActionMasked() == MotionEvent.ACTION_UP))
       mic.ignoreBefore = Math.max(mic.ignoreBefore, now() + 390);
     return super.dispatchTouchEvent(e);
   }
@@ -1086,6 +1253,8 @@ public final class MainActivity extends Activity implements Capture.Sink {
           if (page == 0) {
             int old = choice.pending;
             outcome(choice.update(now()));
+            if (quick && old < 0 && choice.pending >= 0 && mic != null && voice && background)
+              preview();
             if (old >= 0 && choice.pending < 0) {
               cueDue = now() + 300;
               cueIndex = -1;
@@ -1093,6 +1262,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
             accessTick();
           }
           if (testing && now() >= end + 520) finishTrial();
+          if (run.active && !testing && now() >= run.resumeAt) guidedStep();
           render();
           handler.postDelayed(this, 75);
         }
@@ -1150,6 +1320,34 @@ public final class MainActivity extends Activity implements Capture.Sink {
       speech.stop();
       show(0);
     } else super.onBackPressed();
+  }
+
+  final FieldRun run = new FieldRun();
+  Button guideButton;
+  TextView runReport;
+
+  void guidedStep() {
+    if (!run.active || mic == null || page != 1 || testing) return;
+    int stimulus = FieldRun.PLAN[run.index];
+    if (stimulus >= 0) noiseIndex = stimulus;
+    noiseLabel.setText("Noise type   ·   " + distractions[noiseIndex]);
+    trial(stimulus < 0);
+  }
+
+  void toggleRun() {
+    if (run.active) {
+      run.stop();
+      testing = false;
+      lastResult = "Stopped · Completed trials kept";
+      render();
+      return;
+    }
+    if (testing || mic == null) return;
+    run.start(UUID.randomUUID().toString().substring(0, 8));
+    runReport.setText(FieldRun.report(rows, run.id));
+    runReport.setVisibility(View.VISIBLE);
+    scroll.scrollTo(0, 0);
+    guidedStep();
   }
 
   boolean audioDetected;
@@ -1250,10 +1448,21 @@ public final class MainActivity extends Activity implements Capture.Sink {
                   }),
               10);
     }
+    LinearLayout guided = panel(WHITE);
+    text(guided, "Guided check", 18, INK, true, 0);
+    info(
+        guided,
+        "Follow 10 timed prompts. Move as trained, clap, speak or knock elsewhere on the table."
+            + " Wait for the countdown before acting.");
+    if (mic != null)
+      guideButton = add(guided, button("Start 10 trials", INK, WHITE, this::toggleRun), 12);
+    runReport = text(guided, FieldRun.report(rows, run.id), 15, INK, true, 10);
+    if (run.id.isEmpty()) runReport.setVisibility(View.GONE);
     sensorPanel();
     compareMoves();
     LinearLayout report = panel(WHITE);
-    text(report, "Labelled trials", 18, INK, true, 0);
+    text(report, "All trials on " + surface, 18, INK, true, 0);
+    info(report, "Includes previous runs and movement profiles on this surface.");
     labStats = text(report, "", 15, INK, false, 8);
     summary();
     info(
@@ -1276,6 +1485,9 @@ public final class MainActivity extends Activity implements Capture.Sink {
                         "Clear",
                         (d, w) -> {
                           testing = false;
+                          run.stop();
+                          run.id = "";
+                          if (runReport != null) runReport.setVisibility(View.GONE);
                           rows.clear();
                           if (compare != null) compare.setText(comparison());
                           reason = "";
@@ -1302,10 +1514,36 @@ public final class MainActivity extends Activity implements Capture.Sink {
       set(signal, "Calibrate or resume, then return here.");
       return;
     }
-    positive.setEnabled(!testing);
-    noiseLabel.setEnabled(!testing);
-    negative.setEnabled(!testing);
-    if (toggle != null) toggle.setEnabled(!testing);
+    boolean idle = !testing && !run.active;
+    positive.setEnabled(idle);
+    noiseLabel.setEnabled(idle);
+    negative.setEnabled(idle);
+    if (toggle != null) toggle.setEnabled(idle);
+    if (guideButton != null) {
+      guideButton.setEnabled(run.active || !testing);
+      set(guideButton, run.active ? "Stop guided check" : "Start 10 trials");
+    }
+    if (run.active) {
+      String task =
+          target
+              ? "Move once"
+              : noiseIndex == 1
+                  ? "Speak once"
+                  : noiseIndex == 3 ? "Knock farther away" : "Clap once";
+      set(
+          labStatus,
+          !testing
+              ? lastResult
+              : (run.index + 1)
+                  + " / 10   ·   "
+                  + (t < begin
+                      ? "Wait"
+                      : t >= end ? "Checking" : task + "  " + ((end - t + 999) / 1000) + " s"));
+      set(
+          signal,
+          !testing ? "Prepare for the next prompt" : t < begin ? "Next   ·   " + task : feedback);
+      return;
+    }
     set(
         labStatus,
         !testing
@@ -1352,7 +1590,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
     eventPeak = 0;
     detected = false;
     latency = -1;
-    begin = now() + 1100;
+    begin = now() + (run.active ? 2100 : 1100);
     end = begin + 3000;
     render();
   }
@@ -1396,10 +1634,20 @@ public final class MainActivity extends Activity implements Capture.Sink {
             + value(model.background)
             + ","
             + value(model.tapMedian)
-            + ",1.3,"
+            + ",1.4,"
             + MOVES[movement]
             + ","
-            + model.positives);
+            + model.positives
+            + ","
+            + (run.active ? run.id : ""));
+    if (run.active) {
+      run.advance(now());
+      runReport.setText(FieldRun.report(rows, run.id));
+      if (!run.active) {
+        lastResult = "10 trials finished";
+        feedback = "See Guided check for this run.";
+      }
+    }
     saveRows();
     summary();
     if (compare != null) compare.setText(comparison());
@@ -1473,18 +1721,20 @@ public final class MainActivity extends Activity implements Capture.Sink {
   String csv() {
     StringBuilder out =
         new StringBuilder(
-            "surface,mode,expected,accepted,latency_ms,audio_only_accepted,audio_only_latency_ms,event_count,stimulus,decision,peak_delta_ms2,threshold_ms2,calibration_hits,noise_max_ms2,tap_median_ms2,version,movement,training_count\n");
-    for (String row : rows)
-      out.append(row)
-          .append(
-              row.split(",", -1).length == 8
-                  ? ",,,,,,,,,,"
-                  : row.split(",", -1).length == 16 ? ",," : "")
-          .append("\n");
+            "surface,mode,expected,accepted,latency_ms,audio_only_accepted,audio_only_latency_ms,event_count,stimulus,decision,peak_delta_ms2,threshold_ms2,calibration_hits,noise_max_ms2,tap_median_ms2,version,movement,training_count,run_id\n");
+    for (String row : rows) {
+      out.append(row);
+      for (int i = row.split(",", -1).length; i < 19; i++) out.append(",");
+      out.append("\n");
+    }
     return out.toString();
   }
 
   void export() {
+    if (run.active || testing) {
+      toast("Finish or stop the trial first.");
+      return;
+    }
     if (rows.isEmpty()) {
       toast("Complete a labelled test first.");
       return;
@@ -1504,6 +1754,11 @@ public final class MainActivity extends Activity implements Capture.Sink {
   @Override
   protected void onActivityResult(int code, int result, Intent i) {
     super.onActivityResult(code, result, i);
+    if (code == 37) {
+      show(3);
+      if (result == RESULT_OK && i != null) care.scanned(i.getStringExtra("pair"));
+      return;
+    }
     if (code != 23 || result != RESULT_OK || i == null || i.getData() == null) return;
     try (OutputStream out = getContentResolver().openOutputStream(i.getData())) {
       out.write(csv().getBytes(StandardCharsets.UTF_8));
@@ -1550,7 +1805,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   void settings() {
     text(body, "Settings", 26, INK, true, 10);
-    info(body, "TapVoice 1.3   ·   Listening pauses here.");
+    info(body, "TapVoice 1.4   ·   Listening pauses here.");
     LinearLayout general = panel(WHITE);
     text(general, "Communication", 18, INK, true, 0);
     option(
@@ -1570,6 +1825,30 @@ public final class MainActivity extends Activity implements Capture.Sink {
         general,
         "Mode   ·   " + MODES[mode],
         () -> picker("Table input", MODES, mode, this::setMode));
+    option(general, "Board   ·   " + BOARDS[board], this::boardPicker);
+    if (mode == 4) {
+      option(
+          general,
+          "Pinned   ·   " + words[pinned],
+          () -> picker("Pin one phrase", words, pinned, this::choosePin));
+      info(
+          general,
+          "Skip scanning. Make one movement to preview this phrase and a second to confirm. Touch"
+              + " still works for any phrase.");
+    }
+    option(
+        general,
+        "Time to confirm   ·   " + choice.duration / 1000 + " s",
+        () ->
+            picker(
+                "Time to confirm",
+                new String[] {"5 seconds", "8 seconds", "12 seconds", "20 seconds"},
+                window,
+                n -> {
+                  window = n;
+                  choice.duration = DURATIONS[n];
+                  prefs.edit().putInt("window", n).apply();
+                }));
     if (mode == 2)
       info(
           general,
@@ -1590,7 +1869,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
           show(2);
         });
     String[] speeds = {"1.6 seconds", "2.6 seconds", "4 seconds", "6 seconds"};
-    if (!quick && mode != 3)
+    if (mode == 0 || mode == 2)
       option(
           general,
           "Time per phrase   ·   " + speeds[speedIndex],
@@ -1653,7 +1932,27 @@ public final class MainActivity extends Activity implements Capture.Sink {
         sensors,
         "Each surface saves features on this phone. Retrain whenever the phone moves. Trial"
             + " summaries and phrases stay in private app storage. Speech uses an installed Android"
-            + " voice. Care uses local Wi-Fi to share confirmed phrases with a paired phone.");
+            + " voice. Care uses local Wi-Fi to share confirmed phrases with a paired phone. Camera"
+            + " access is optional for QR pairing.");
+    option(
+        sensors,
+        "QR library licence",
+        () -> {
+          try (java.io.InputStream in =
+                  getResources()
+                      .openRawResource(
+                          getResources().getIdentifier("zxing_license", "raw", getPackageName()));
+              java.util.Scanner scanner = new java.util.Scanner(in, "UTF-8")) {
+            String license = scanner.useDelimiter("\\A").next();
+            new AlertDialog.Builder(this)
+                .setTitle("ZXing Core 3.5.3")
+                .setMessage(license)
+                .setPositiveButton("Close", null)
+                .show();
+          } catch (Exception ex) {
+            toast("Licence available in the repository under res/raw.");
+          }
+        });
     option(
         sensors,
         "Forget " + surface + " profile",
@@ -1664,7 +1963,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
           for (String key : prefs.getAll().keySet())
             if (key.startsWith("rhythm." + profileKey() + ".")) {
               String suffix = key.substring(("rhythm." + profileKey() + ".").length());
-              if (suffix.matches("[a-z]{2}[.][0-5]")) erase.remove(key);
+              if (suffix.matches("[a-z]{2}(_b[12]_)?[.][0-5]")) erase.remove(key);
             }
           erase.apply();
           reason = "";
@@ -1700,7 +1999,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
                         return;
                       }
                       words[n] = value;
-                      prefs.edit().putString(lang() + n, value).apply();
+                      prefs.edit().putString(boardKey() + n, value).apply();
                       show(2);
                     })
                 .show();
@@ -1717,7 +2016,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
                     "Restore",
                     (d, w) -> {
                       SharedPreferences.Editor editor = prefs.edit();
-                      for (int i = 0; i < 6; i++) editor.remove(lang() + i);
+                      for (int i = 0; i < 6; i++) editor.remove(boardKey() + i);
                       editor.apply();
                       loadWords();
                       show(2);
@@ -1729,12 +2028,12 @@ public final class MainActivity extends Activity implements Capture.Sink {
     "Fingertip", "Knuckle", "Wrist", "Elbow", "Side of hand", "Custom"
   };
   static final String[] MODES = {
-    "Visual scan", "Two or three taps", "Eyes-free scan", "My rhythms"
+    "Visual scan", "Two or three taps", "Eyes-free scan", "My rhythms", "Pinned phrase"
   };
   int movement, mode, cueIndex = -1;
   boolean shortSetup, background, cueBusy;
   long cueDue, cueOpen;
-  Button movementButton;
+  Button boardSwitch, movementButton;
   LinearLayout pickRow;
   TextView compare;
   Care care;
@@ -1795,7 +2094,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
       int taps = 0, noise = 0, hits = 0, fp = 0;
       for (String row : rows) {
         String[] f = row.split(",", -1);
-        if (f.length != 18
+        if (f.length < 18
             || !f[0].equals(surface)
             || !f[16].equals(m)
             || !f[1].equals(fused() ? "paired" : "audio")) continue;
@@ -1857,6 +2156,14 @@ public final class MainActivity extends Activity implements Capture.Sink {
       toast("Enable notifications for the Stop control");
       return;
     }
+    if (mode == 0) {
+      toast("Choose Eyes-free scan, Pinned phrase or a rhythm mode for screen-off use.");
+      return;
+    }
+    if (!voice || speech.local(lang()) == null) {
+      toast("Enable speech and install a local voice before locking.");
+      return;
+    }
     new AlertDialog.Builder(this)
         .setTitle("Listen for up to 30 minutes?")
         .setMessage(
@@ -1893,7 +2200,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   String rhythmKey(int i) {
-    return "rhythm." + profileKey() + "." + lang() + "." + i;
+    return "rhythm." + profileKey() + "." + boardKey() + "." + i;
   }
 
   double[][] bank() {
@@ -1981,10 +2288,13 @@ public final class MainActivity extends Activity implements Capture.Sink {
   void preview() {
     if (choice.pending < 0 || !voice) return;
     cue(
-        new String[] {"Selected. ", "चुना गया। ", "തിരഞ്ഞെടുത്തു. "}[language]
+        new String[] {"Selected. ", "चुना गया। ", "തിരഞ്ഞെടുത്തു. ", "தேர்வு. "}[language]
             + words[choice.pending]
             + new String[] {
-                  " . Repeat to confirm.", "। फिर से पुष्टि करें।", " . ഉറപ്പിക്കാൻ ആവർത്തിക്കുക."
+                  " . Repeat to confirm.",
+                  "। फिर से पुष्टि करें।",
+                  " . ഉറപ്പിക്കാൻ ആവർത്തിക്കുക.",
+                  " . உறுதிப்படுத்த மீண்டும் செய்யுங்கள்."
                 }
                 [language],
         lang(),
@@ -2002,14 +2312,18 @@ public final class MainActivity extends Activity implements Capture.Sink {
           cueOpen = now() + 350;
           mic.ignoreBefore = cueOpen;
           if (preview && choice.pending >= 0) {
-            choice.until = cueOpen + 8000;
+            choice.until = cueOpen + choice.duration;
+            choice.lock = cueOpen;
             cueDue = choice.until;
           } else cueDue = cueOpen + SPEED[speedIndex];
         };
     Runnable fail =
         () -> {
           done.run();
-          if (!story && mode == 2 && mic != null && code.equals(lang()))
+          if (!story
+              && (mode == 2 || mode == 4 && background)
+              && mic != null
+              && code.equals(lang()))
             failure(
                 "Eyes-free scan needs an installed local voice. Check Settings or switch to Visual"
                     + " scan.");
@@ -2026,11 +2340,13 @@ public final class MainActivity extends Activity implements Capture.Sink {
         && phase != BASE
         && phase != LEARN) {
       String message = care.announcement;
+      String replyLang = care.replyIndex >= 0 ? lang() : "en";
+      care.replyIndex = -1;
       care.announcement = "";
       if (mic != null && phase == LISTEN) {
         cueIndex = -1;
-        cue(message, "en", false);
-      } else if (mic == null) speech.say(message, "en", () -> {}, () -> {});
+        cue(message, replyLang, false);
+      } else if (mic == null) speech.say(message, replyLang, () -> {}, () -> {});
       return;
     }
     if (phase != LISTEN || mic == null || story) return;
@@ -2038,14 +2354,15 @@ public final class MainActivity extends Activity implements Capture.Sink {
       if (rhythm.due(now())) finishRhythm();
       return;
     }
-    if (mode == 2 && choice.pending < 0 && now() >= cueDue) {
+    if (mode == 2 && choice.pending < 0 && now() >= cueDue + 160) {
       if (!voice) {
         failure("Enable speech to use eyes-free scan.");
         return;
       }
       cueIndex = (cueIndex + 1) % 6;
       cue(
-          new String[] {"Option. ", "विकल्प। ", "ഓപ്ഷൻ. "}[language] + words[cueIndex],
+          new String[] {"Option. ", "विकल्प। ", "ഓപ്ഷൻ. ", "விருப்பம். "}[language]
+              + words[cueIndex],
           lang(),
           false);
     }

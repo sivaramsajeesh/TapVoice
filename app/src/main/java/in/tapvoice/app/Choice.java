@@ -2,7 +2,7 @@ package in.tapvoice.app;
 
 /** Every physical or touch selection must be explicitly confirmed. */
 final class Choice {
-  int pending = -1, count;
+  int pending = -1, count, duration = 8000;
   long start, until, lock, last, first;
 
   void clear(long now) {
@@ -23,7 +23,7 @@ final class Choice {
       return i;
     }
     pending = i;
-    until = now + 8000;
+    until = now + duration;
     lock = now + 480;
     count = 0;
     return -1;

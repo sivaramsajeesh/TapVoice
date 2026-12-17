@@ -18,12 +18,25 @@ final class CareLink implements Closeable {
   final Events events;
   final String code;
   final boolean host;
+  final int port;
   final ExecutorService writer = Executors.newSingleThreadExecutor();
   volatile boolean closed, ready;
   volatile Socket socket;
   volatile ServerSocket server;
   volatile String pending = "";
   static final int PORT = 41713;
+  static final String[] REPLIES = {
+    "On my way", "I heard you", "Please repeat", "I cannot come right now"
+  };
+  private volatile String lastReply = "";
+  private volatile boolean cancelling;
+  private volatile Thread heartbeat;
+  private static final String VERSION = "TapVoice/2";
+
+  static boolean validId(String id) {
+    return id.matches("[0-9A-F]{20}");
+  }
+
   static final SecureRandom random = new SecureRandom();
 
   static String token() {
@@ -35,6 +48,11 @@ final class CareLink implements Closeable {
   }
 
   CareLink(boolean host, String code, Events events) {
+    this(host, code, events, PORT);
+  }
+
+  CareLink(boolean host, String code, Events events, int port) {
+    this.port = port;
     this.host = host;
     this.code = code;
     this.events = events;
@@ -68,7 +86,7 @@ final class CareLink implements Closeable {
                     return;
                   }
                   listener.setReuseAddress(true);
-                  listener.bind(new InetSocketAddress(a, PORT), 1);
+                  listener.bind(new InetSocketAddress(a, port), 1);
                   events.event("waiting", "Waiting for the other phone");
                   socket = listener.accept();
                   listener.close();
@@ -78,7 +96,7 @@ final class CareLink implements Closeable {
                     socket.close();
                     return;
                   }
-                  socket.connect(new InetSocketAddress(a, PORT), 6000);
+                  socket.connect(new InetSocketAddress(a, port), 6000);
                 }
                 if (closed) {
                   socket.close();
@@ -96,12 +114,13 @@ final class CareLink implements Closeable {
                 String salt = host ? mine + other : other + mine;
                 sendKey = key(salt, host);
                 SecretKey recv = key(salt, !host);
-                write("HELLO");
-                if (!read(in, recv).equals("HELLO")) throw new IOException();
+                write(VERSION);
+                if (!read(in, recv).equals(VERSION)) throw new IOException();
                 ready = true;
                 events.event("ready", "Connected");
                 socket.setSoTimeout(18000);
-                new Thread(
+                heartbeat =
+                    new Thread(
                         () -> {
                           while (!closed) {
                             try {
@@ -112,18 +131,11 @@ final class CareLink implements Closeable {
                             queue("PING");
                           }
                         },
-                        "CareHeartbeat")
-                    .start();
+                        "CareHeartbeat");
+                heartbeat.start();
                 while (!closed) {
                   String msg = read(in, recv);
-                  if (msg.equals("PING")) continue;
-                  if (host && msg.startsWith("REQ ") && msg.length() > 25 && pending.isEmpty()) {
-                    pending = msg.substring(4, 24);
-                    events.event("request", msg.substring(25));
-                  } else if (!host && !pending.isEmpty() && msg.equals("ACK " + pending)) {
-                    pending = "";
-                    events.event("ack", "On my way");
-                  } else throw new IOException();
+                  handle(msg);
                 }
               } catch (Exception e) {
                 fail();
@@ -131,6 +143,61 @@ final class CareLink implements Closeable {
             },
             "CareSession")
         .start();
+  }
+
+  // Messages are authenticated before this state machine runs. Every terminal
+  // response is bound to the active request. A reply racing a withdrawal wins
+  // only when the receiver already sent the reply before seeing the withdrawal.
+  synchronized void handle(String msg) throws IOException {
+    if (closed || msg.equals("PING")) return;
+    String[] f = msg.split(" ", 3);
+    if (f.length < 2 || !validId(f[1])) throw new IOException();
+    String kind = f[0], id = f[1];
+    if (host) {
+      if (kind.equals("REQ")
+          && f.length == 3
+          && pending.isEmpty()
+          && f[2].length() <= 120
+          && !f[2].trim().isEmpty()) {
+        pending = id;
+        queue("DELIVERED " + id);
+        events.event("request", f[2]);
+        return;
+      }
+      if (kind.equals("CANCEL") && f.length == 2) {
+        if (id.equals(pending)) {
+          pending = "";
+          queue("CANCELLED " + id);
+          events.event("cancelled", "Request withdrawn");
+          return;
+        }
+        if (id.equals(lastReply)) return;
+      }
+      if (kind.equals("SEEN") && f.length == 2 && id.equals(lastReply)) {
+        lastReply = "";
+        events.event("seen", "Reply delivered");
+        return;
+      }
+    } else if (id.equals(pending)) {
+      if (kind.equals("DELIVERED") && f.length == 2) {
+        events.event("delivered", "Delivered to caregiver phone");
+        return;
+      }
+      if (kind.equals("CANCELLED") && f.length == 2 && cancelling) {
+        pending = "";
+        cancelling = false;
+        events.event("cancelled", "Request withdrawn");
+        return;
+      }
+      if (kind.equals("ACK") && f.length == 3 && f[2].matches("[0-3]")) {
+        queue("SEEN " + id);
+        pending = "";
+        cancelling = false;
+        events.event("ack", REPLIES[Integer.parseInt(f[2])]);
+        return;
+      }
+    }
+    throw new IOException("Unexpected care session message");
   }
 
   SecretKey key(String salt, boolean fromHost) throws GeneralSecurityException {
@@ -185,18 +252,35 @@ final class CareLink implements Closeable {
     }
   }
 
-  boolean request(String text) {
-    if (host || !ready || !pending.isEmpty()) return false;
+  synchronized boolean request(String text) {
+    if (host
+        || !ready
+        || !pending.isEmpty()
+        || text == null
+        || text.trim().isEmpty()
+        || text.length() > 120) return false;
     pending = token();
     queue("REQ " + pending + " " + text);
     return true;
   }
 
+  synchronized boolean withdraw() {
+    if (host || !ready || pending.isEmpty() || cancelling) return false;
+    cancelling = true;
+    queue("CANCEL " + pending);
+    return true;
+  }
+
   void acknowledge() {
-    if (!host || !ready || pending.isEmpty()) return;
-    String id = pending;
+    reply(0);
+  }
+
+  synchronized boolean reply(int index) {
+    if (!host || !ready || pending.isEmpty() || index < 0 || index >= REPLIES.length) return false;
+    lastReply = pending;
     pending = "";
-    queue("ACK " + id);
+    queue("ACK " + lastReply + " " + index);
+    return true;
   }
 
   synchronized void fail() {
@@ -209,6 +293,7 @@ final class CareLink implements Closeable {
   public synchronized void close() {
     closed = true;
     ready = false;
+    if (heartbeat != null) heartbeat.interrupt();
     writer.shutdownNow();
     try {
       if (socket != null) socket.close();

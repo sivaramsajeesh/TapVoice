@@ -1,6 +1,6 @@
 # TapVoice
 
-**One repeatable movement, six phrases.** A native Android communication board for someone who can tap a nearby surface and follow a visual highlight but struggles with precise touchscreen control or speech.
+**One comfortable movement can select a phrase.** TapVoice is a native Android prototype for people who can move against a nearby rigid surface and find precise touchscreen targeting difficult. Use a favourite phrase, follow spoken or visual choices, or teach a rhythm. Touch remains available throughout everyday use.
 
 [Download the Android APK](https://github.com/sivaramsajeesh/TapVoice/releases/latest/download/TapVoice.apk) · [Releases](https://github.com/sivaramsajeesh/TapVoice/releases) · [Field testing](docs/Field-test.txt)
 
@@ -8,7 +8,15 @@ Android 8.0 and newer. This is a development-signed prototype. The microphone is
 
 <p><img src="docs/board.png" width="30%" alt="TapVoice phrase board"> <img src="docs/lab.png" width="30%" alt="Sensor comparison lab"> <img src="docs/settings.png" width="30%" alt="Language and scanning preferences"></p>
 
-## Version 1.3 · First session
+## Version 1.4 · Try a request without scanning
+
+Install the update on both phones. Care uses a new protocol incompatible with 1.3. Local communication still works without pairing. Existing phrase edits and rhythms open under Everyday.
+
+Choose **Settings → Board → Care needs**, choose **Mode → Pinned phrase**, and select a frequent request such as “I need water”. On Speak, set up a movement, then make it once for a preview. Wait for the voice to finish and move again to confirm. To cancel, wait without repeating. Settings offers 5, 8, 12 and 20 second confirmation windows.
+
+Everyday, Care needs and Classroom each have six editable phrases in English, Hindi, Malayalam and Tamil. The navigation and setup instructions are in English. Local speech availability depends on installed voices. Each board and language has separate edits, pinned choices and rhythms.
+
+## First session
 
 1. Choose a surface and comfortable movement on Speak. The labels select separate models. The app learns from examples and does not infer a body part or identify the person. Version 1.2 profiles open under Fingertip.
 2. Choose Start setup. Keep the phone flat. Make three consistent movements, then one off-table sound when prompted. For more examples select Settings → Setup → Full and retrain with five movements and three distractions. Use a saved profile only in its original placement.
@@ -19,15 +27,21 @@ Android 8.0 and newer. This is a development-signed prototype. The microphone is
 
 ## Two-phone caregiver test
 
-Install the same APK on both phones. Use a trusted local Wi-Fi network allowing peer connections. On the caregiver phone open Care → Receive requests. Keep that screen visible. On the sender open Care → Connect to caregiver. Enter the private IPv4 address and the 20-character code, then open the board. Keep the code out of screenshots. Guest network isolation, VPNs and firewalls may block TCP 41713.
+1. On trusted Wi-Fi, open **Care → Receive requests** on the caregiver phone. Keep the receiver screen open. Pairing details expire after three minutes. Do not publish the pairing code.
+2. On the sender, select **Care → Scan caregiver QR** and confirm the destination. Camera permission is optional. If needed, use **Enter details manually** with the displayed local address and 20-character key. Guest network isolation, VPNs or firewalls may block TCP 41713.
+3. Confirm a phrase. **Delivered** means the receiving app accepted the message. A person must explicitly choose one of four replies. The sender displays the reply in the board language and can read it aloud on Speak. **Reply delivered** confirms receipt by the sender app.
+4. Try **Withdraw request** while a reply is pending. Wait for confirmation. If the receiver already replied, that reply takes precedence. Only one request may be outstanding. Other confirmed phrases stay local while waiting.
+5. If a reply has not arrived in 30 seconds, check directly. Leaving the receiver ends pairing. Reconnect after a disconnection. Always use another channel for urgent needs.
 
-Confirm a phrase. The sender waits until the receiver chooses **On my way**. The reply is displayed and can be spoken on Speak with an English offline voice enabled. Only one request can be pending. Later phrases stay local until a reply. After 30 seconds without a reply, check directly. A disconnected session must be paired again. Leaving the receiver screen ends the session. This is not an emergency channel.
+## Guided field check
+
+On Test lab while listening, choose **Start 10 trials**. Wait for each action window. Perform one movement, clap, spoken sound or distant knock as prompted. The app presents five intended movements and five distractions in a fixed sequence. The run summary shows detections, false accepts, latency and the effect of motion filtering. A completed trial remains recorded even if the sequence is stopped. Export the CSV and filter by run_id. The general surface totals pool older sessions. A prompted trial does not establish what the person actually did. Check compliance separately.
 
 <p><img src="docs/care.png" width="32%" alt="Caregiver pairing"> <img src="docs/story.png" width="32%" alt="Single movement story activity"></p>
 
 ## Screen-off sessions
 
-On Speak, start listening, then scroll to Listening tools → Listen with screen off. Allow notifications, resume if prompted, and press the control again. Confirm and verify the ongoing notification before locking. Use its Stop action to end capture. The opt-in microphone service uses a partial wake lock for up to 30 minutes. Leaving Speak ends background mode. Process termination, manufacturer power management and sensor availability can interrupt listening. There is no automatic restart.
+Choose a nonvisual mode and enable an installed voice. On Speak, start listening, then scroll to Listening tools → Listen with screen off. Allow notifications, resume if prompted, and press the control again. Confirm and verify the ongoing notification before locking. Use its Stop action to end capture. The opt-in microphone service uses a partial wake lock for up to 30 minutes. Leaving Speak ends background mode. Process termination, manufacturer power management and sensor availability can interrupt listening. There is no automatic restart.
 
 ## How recognition works
 
@@ -39,7 +53,7 @@ On Speak, start listening, then scroll to Listening tools → Listen with screen
 
 ## Build and test
 
-Android 8.0 or later, min SDK 26, compile and target SDK 35. Native Java and Android framework widgets. No embedded browser. The team chose Java for a small build without third-party runtime dependencies.
+Android 8.0 or later, min SDK 26, compile and target SDK 35. Native Java and Android framework widgets. No embedded browser. QR generation and scanning use [ZXing Core 3.5.3](https://central.sonatype.com/artifact/com.google.zxing/core/3.5.3) with its [bundled licence](app/src/main/res/raw/zxing_license.txt). The standalone build checks the library SHA-256 before use.
 
 Open this folder in Android Studio with JDK 17, SDK Platform 35 and Build Tools 35.0.0. Use the bundled Gradle 8.10.2 wrapper and Android Gradle Plugin 8.8.2. The first Gradle sync requires internet access.
 
@@ -51,13 +65,20 @@ The supplied prototype APK was built directly with JDK 17 and Android SDK tools,
 
 ## Validation status
 
-Thirteen core tests include a real localhost socket exchange, an explicit reply and wrong-key rejection. Seven Robolectric tests run on Android 14 and 15 runtimes with injected data. These checks do not establish physical sensor accuracy, actual speech quality, lock-screen operation or two-phone Wi-Fi reliability.
+Fifteen core tests include offline QR decoding, a real localhost socket exchange, withdrawal, stale reply handling and wrong-key rejection. Nine Robolectric tests run on Android 14 and 15 runtimes with injected data. These checks do not establish physical sensor accuracy, actual speech quality, lock-screen operation or two-phone Wi-Fi reliability.
+
+The optional [CareSoak harness](tools/CareSoak.java) runs synthetic requests on loopback. With JDK 17, from the repository root:
+
+    javac -encoding UTF-8 -d build/soak app/src/main/java/in/tapvoice/app/CareLink.java tools/CareSoak.java
+    java -cp build/soak in.tapvoice.app.CareSoak 120 5
+
+The arguments are duration and interval in seconds. One extended desktop run completed 390 replies and 97 withdrawals over five sessions. A long gap in the log prevents an uninterrupted duration claim. These results describe protocol behaviour only.
 
 ## Privacy and appropriate use
 
-RECORD_AUDIO supports local recognition. Audio is never saved. Calibration features, timing templates, phrases and trial rows stay in app storage unless a user exports trials or shares confirmed phrases with a paired receiver. INTERNET enables direct local sockets. There is no cloud backend. The session uses an ephemeral random pairing secret, fresh challenges and directional AES-GCM keys. The protocol has not had an independent security audit. A short event history is held in memory. Foreground service, microphone service, notification and wake lock permissions support optional screen-off sessions.
+The optional QR scanner uses CAMERA while the scan view is open. Preview frames are decoded locally and discarded. RECORD_AUDIO supports local recognition. Audio is never saved. Calibration features, timing templates, phrases and trial rows stay in app storage unless a user exports trials or shares confirmed phrases with a paired receiver. INTERNET enables direct local sockets. There is no cloud backend. The session uses an ephemeral random pairing secret, fresh challenges and directional AES-GCM keys. The protocol has not had an independent security audit. A short event history is held in memory. Foreground service, microphone service, notification and wake lock permissions support optional screen-off sessions.
 
-This is experimental partner-assisted communication. It requires a repeatable tap and the ability to follow a visual highlight. Keep another communication method available. It is unsuitable for emergencies or consent decisions.
+This is experimental partner-assisted communication. It requires a repeatable movement for surface input. A nearby person knocking on the same surface can cause mistakes. Keep another communication method available. It is unsuitable for emergencies or consent decisions.
 
 ## Related work and dependencies
 
