@@ -1,12 +1,22 @@
 package in.tapvoice.app;
 
-/** Every physical or touch selection must be explicitly confirmed. */
+/** Explicit confirmation by default. Only opted-in direct movements use schedule(). */
 final class Choice {
+  boolean scheduled;
+
+  void schedule(int i, long now) {
+    clear(now);
+    pending = i;
+    scheduled = true;
+    until = now + 3000;
+  }
+
   int pending = -1, count, duration = 8000;
   long start, until, lock, last, first;
 
   void clear(long now) {
     pending = -1;
+    scheduled = false;
     start = now;
     until = lock = 0;
     count = 0;
@@ -42,6 +52,12 @@ final class Choice {
   }
 
   int update(long now) {
+    if (scheduled) {
+      if (now < until + 180) return -1;
+      int result = now > until + 1200 ? -2 : pending;
+      clear(now);
+      return result;
+    }
     if (count > 0 && now - last > 825) {
       int n = count;
       count = 0;

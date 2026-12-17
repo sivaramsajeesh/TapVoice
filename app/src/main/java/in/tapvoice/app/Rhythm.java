@@ -28,6 +28,10 @@ final class Rhythm {
     return gaps;
   }
 
+  static boolean overlap(double[] a, double[] b) {
+    return a.length == 1 && b.length == 1 || error(a, b) < .56;
+  }
+
   static double error(double[] a, double[] b) {
     if (a.length == 0 || a.length != b.length) return 99;
     double total = 0, ref = 0;

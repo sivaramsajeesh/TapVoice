@@ -39,7 +39,7 @@ final class Detector {
     final double background, tapMedian;
 
     String encode() {
-      StringBuilder out = new StringBuilder("v1");
+      StringBuilder out = new StringBuilder(set[0].f.length == 8 ? "v2" : "v1");
       for (Sample e : set) {
         out.append(",").append(e.motion);
         for (double x : e.f) out.append(",").append(x);
@@ -49,14 +49,16 @@ final class Detector {
 
     static Model decode(String data) {
       String[] fields = data.split(",", -1);
-      if ((fields.length != 65 && fields.length != 33) || !fields[0].equals("v1")) return null;
+      int stride = "v1".equals(fields[0]) ? 8 : "v2".equals(fields[0]) ? 9 : 0;
+      if (stride == 0 || (fields.length != 1 + 4 * stride && fields.length != 1 + 8 * stride))
+        return null;
       java.util.ArrayList<Sample> list = new java.util.ArrayList<>();
       try {
-        for (int i = 1; i < fields.length; i += 8) {
+        for (int i = 1; i < fields.length; i += stride) {
           double m = Double.parseDouble(fields[i]);
           if (!Double.isFinite(m) || m < 0) return null;
-          double[] f = new double[7];
-          for (int j = 0; j < 7; j++) {
+          double[] f = new double[stride - 1];
+          for (int j = 0; j < f.length; j++) {
             f[j] = Double.parseDouble(fields[i + j + 1]);
             if (!Double.isFinite(f[j])) return null;
           }
@@ -69,11 +71,11 @@ final class Detector {
       }
     }
 
-    static final double[] SCALE = {.10, .27, .18, .18, .20, 1.7, .20};
+    static final double[] SCALE = {.10, .27, .18, .18, .20, 1.7, .20, .28};
 
     static double distance(Sample a, Sample b) {
       double d = 0;
-      for (int i = 0; i < SCALE.length; i++) {
+      for (int i = 0; i < Math.min(a.f.length, b.f.length); i++) {
         double x = (a.f[i] - b.f[i]) / SCALE[i];
         d += x * x;
       }
@@ -149,6 +151,9 @@ final class Detector {
       zcr = new double[WINDOW],
       rough = new double[WINDOW];
   private int count, baseline = 90;
+  private double low, band, totalPower;
+  private int loudFrames;
+  static final double ALPHA = 1 - Math.exp(-2 * Math.PI * 350 / RATE);
   private long onset, block;
   private boolean armed = true;
   double floor = .0005, level;
@@ -164,11 +169,13 @@ final class Detector {
 
   // Returns the feature vector at the end of an event, timestamped at onset.
   Sample push(short[] pcm, long now) {
-    double sq = 0, delta = 0;
+    double lowPower = 0, sq = 0, delta = 0;
     int changes = 0;
     for (int i = 0; i < FRAME; i++) {
       double v = pcm[i] / 32768.0;
       sq += v * v;
+      low += ALPHA * (v - low);
+      lowPower += low * low;
       if (i > 0) {
         double diff = (pcm[i] - pcm[i - 1]) / 32768.0;
         delta += diff * diff;
@@ -182,18 +189,22 @@ final class Detector {
       floor += .08 * (rms - floor);
       return null;
     }
+    loudFrames = rms > Math.max(.0006, floor * 1.35) ? loudFrames + 1 : 0;
     if (rms < trig * .72) armed = true;
     if (count == 0 && armed && rms > trig && now >= block) {
       onset = now;
       block = now + 175;
       armed = false;
+      band = totalPower = 0;
       count = 1;
     }
     if (count == 0) {
-      floor += (rms < floor * 2 ? .027 : .003) * (rms - floor);
+      floor += (loudFrames >= 150 ? .08 : rms < floor * 2 ? .027 : .003) * (rms - floor);
       return null;
     }
     int i = count - 1;
+    band += lowPower;
+    totalPower += sq;
     energy[i] = rms;
     zcr[i] = (double) changes / FRAME;
     rough[i] = Math.sqrt(delta / (sq + 1e-12));
@@ -219,7 +230,8 @@ final class Detector {
           energy[peak] / sum,
           (double) peak / WINDOW,
           Math.log(energy[peak]),
-          early / sum
+          early / sum,
+          Math.min(1, band / (totalPower + 1e-12))
         },
         0);
   }

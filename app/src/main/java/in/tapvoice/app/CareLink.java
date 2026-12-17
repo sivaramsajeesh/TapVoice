@@ -15,7 +15,20 @@ final class CareLink implements Closeable {
     void event(String type, String text);
   }
 
-  final Events events;
+  volatile Events events;
+
+  interface Transport extends Closeable {
+    void open() throws IOException;
+
+    InputStream input() throws IOException;
+
+    OutputStream output() throws IOException;
+  }
+
+  Transport transport;
+  boolean slides;
+  volatile long lastRead;
+
   final String code;
   final boolean host;
   final int port;
@@ -77,35 +90,44 @@ final class CareLink implements Closeable {
     new Thread(
             () -> {
               try {
-                InetAddress a = address(ip);
-                if (host) {
-                  ServerSocket listener = new ServerSocket();
-                  server = listener;
-                  if (closed) {
-                    listener.close();
-                    return;
-                  }
-                  listener.setReuseAddress(true);
-                  listener.bind(new InetSocketAddress(a, port), 1);
-                  events.event("waiting", "Waiting for the other phone");
-                  socket = listener.accept();
-                  listener.close();
+                if (transport != null) {
+                  transport.open();
                 } else {
-                  socket = new Socket();
+                  InetAddress a = address(ip);
+                  if (host) {
+                    ServerSocket listener = new ServerSocket();
+                    server = listener;
+                    if (closed) {
+                      listener.close();
+                      return;
+                    }
+                    listener.setReuseAddress(true);
+                    listener.bind(new InetSocketAddress(a, port), 1);
+                    events.event("waiting", "Waiting for the other phone");
+                    socket = listener.accept();
+                    listener.close();
+                  } else {
+                    socket = new Socket();
+                    if (closed) {
+                      socket.close();
+                      return;
+                    }
+                    socket.connect(new InetSocketAddress(a, port), 6000);
+                  }
                   if (closed) {
                     socket.close();
                     return;
                   }
-                  socket.connect(new InetSocketAddress(a, port), 6000);
+                  socket.setSoTimeout(8000);
+                  socket.setTcpNoDelay(true);
                 }
-                if (closed) {
-                  socket.close();
-                  return;
-                }
-                socket.setSoTimeout(8000);
-                socket.setTcpNoDelay(true);
-                DataInputStream in = new DataInputStream(socket.getInputStream());
-                out = new DataOutputStream(socket.getOutputStream());
+                if (closed) return;
+                DataInputStream in =
+                    new DataInputStream(
+                        transport == null ? socket.getInputStream() : transport.input());
+                out =
+                    new DataOutputStream(
+                        transport == null ? socket.getOutputStream() : transport.output());
                 String mine = token();
                 out.writeUTF(mine);
                 out.flush();
@@ -114,11 +136,14 @@ final class CareLink implements Closeable {
                 String salt = host ? mine + other : other + mine;
                 sendKey = key(salt, host);
                 SecretKey recv = key(salt, !host);
-                write(VERSION);
-                if (!read(in, recv).equals(VERSION)) throw new IOException();
+                String protocol = slides ? "TapVoice/Slides1" : VERSION;
+                write(protocol);
+                if (!read(in, recv).equals(protocol)) throw new IOException();
+                if (closed) return;
+                lastRead = System.nanoTime();
                 ready = true;
                 events.event("ready", "Connected");
-                socket.setSoTimeout(18000);
+                if (socket != null) socket.setSoTimeout(18000);
                 heartbeat =
                     new Thread(
                         () -> {
@@ -128,6 +153,10 @@ final class CareLink implements Closeable {
                             } catch (InterruptedException e) {
                               return;
                             }
+                            if (System.nanoTime() - lastRead > 18000000000L) {
+                              fail();
+                              return;
+                            }
                             queue("PING");
                           }
                         },
@@ -135,6 +164,7 @@ final class CareLink implements Closeable {
                 heartbeat.start();
                 while (!closed) {
                   String msg = read(in, recv);
+                  lastRead = System.nanoTime();
                   handle(msg);
                 }
               } catch (Exception e) {
@@ -150,6 +180,13 @@ final class CareLink implements Closeable {
   // only when the receiver already sent the reply before seeing the withdrawal.
   synchronized void handle(String msg) throws IOException {
     if (closed || msg.equals("PING")) return;
+    if (slides) {
+      if (host && (msg.equals("NEXT") || msg.equals("PREVIOUS"))) events.event("slide", msg);
+      else if (!host && msg.matches("[1-9][0-9]{0,5}/[1-9][0-9]{0,5}"))
+        events.event("position", msg);
+      else throw new IOException();
+      return;
+    }
     String[] f = msg.split(" ", 3);
     if (f.length < 2 || !validId(f[1])) throw new IOException();
     String kind = f[0], id = f[1];
@@ -253,7 +290,8 @@ final class CareLink implements Closeable {
   }
 
   synchronized boolean request(String text) {
-    if (host
+    if (slides
+        || host
         || !ready
         || !pending.isEmpty()
         || text == null
@@ -286,13 +324,21 @@ final class CareLink implements Closeable {
   synchronized void fail() {
     if (!closed) {
       close();
-      events.event("lost", "Connection ended. Check Wi-Fi and pair again.");
+      events.event(
+          "lost",
+          transport == null
+              ? "Disconnected. Check Wi-Fi or try Bluetooth."
+              : "Bluetooth disconnected. Check pairing and try again.");
     }
   }
 
   public synchronized void close() {
     closed = true;
     ready = false;
+    try {
+      if (transport != null) transport.close();
+    } catch (IOException ignored) {
+    }
     if (heartbeat != null) heartbeat.interrupt();
     writer.shutdownNow();
     try {

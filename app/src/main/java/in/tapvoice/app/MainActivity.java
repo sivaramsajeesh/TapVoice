@@ -262,8 +262,13 @@ public final class MainActivity extends Activity implements Capture.Sink {
     set(
         decision,
         reason.isEmpty()
-            ? ""
-            : "Last trial   ·   " + reason + "   ·   " + value(eventPeak) + " m/s²");
+            ? diagnostics
+            : "Last trial   ·   "
+                + reason
+                + "   ·   "
+                + value(eventPeak)
+                + " m/s²"
+                + (diagnostics.isEmpty() ? "" : "\n" + diagnostics));
   }
 
   long now() {
@@ -447,6 +452,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void show(int p) {
+    if (control.active) control.close();
     if (run.active) {
       run.stop();
       lastResult = "Guided check stopped · Completed trials kept";
@@ -455,7 +461,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
     runReport = null;
     story = false;
     if (p != 3 && care.receiving()) care.close();
-    if (p != 0 && background) endBackground();
+    if (p != 0 && background && !(p == 3 && care.receiving())) endBackground();
     if (cueBusy) {
       speech.stop();
       cueBusy = false;
@@ -493,7 +499,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
               i == page ? PALE : WHITE,
               i == page ? RUST : MUTED,
               () -> {
-                if (n == page) return;
+                if (n == page) {
+                  if (control.active) show(0);
+                  return;
+                }
                 if (phase == LEARN || phase == BASE) {
                   stopListening();
                   notice = "Setup paused. Start again on the same surface.";
@@ -757,6 +766,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
     if (phase == LISTEN) {
       LinearLayout tools = panel(WHITE);
       text(tools, "Listening tools", 18, INK, true, 0);
+      option(tools, "Control · timer and slides", () -> control.open(null));
       option(
           tools,
           background ? "End screen-off session" : "Listen with screen off · 30 min",
@@ -828,8 +838,13 @@ public final class MainActivity extends Activity implements Capture.Sink {
                   "Use two or three taps. Repeat the group to confirm.",
                   "Listen to an option. Move after the voice finishes, then confirm after the"
                       + " preview.",
-                  "Use Listening tools to teach a rhythm. Repeat it after the preview.",
-                  "Move once for your pinned phrase and again to confirm."
+                  fastSend()
+                      ? "Use a learned rhythm. Move again within three seconds to cancel."
+                      : "Use Listening tools to teach a rhythm. Repeat it after the preview.",
+                  fastSend()
+                      ? "Move once for your pinned phrase. Move again within three seconds to"
+                            + " cancel."
+                      : "Move once for your pinned phrase and again to confirm."
                 }
                 [mode]
             + " Wait to cancel.");
@@ -844,6 +859,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void render() {
+    if (control.active) return;
     if (page >= 2 || story) return;
     long t = now();
     if (page == 1) {
@@ -898,6 +914,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
       if (mode == 3 && mic != null) c = "Repeat the rhythm to confirm or wait to cancel.";
       if ((mode == 2 || mode == 4) && mic != null)
         c = cueBusy ? "Listen for the preview…" : "Move again to confirm or wait to cancel.";
+      if (choice.scheduled) {
+        a = "QUICK SEND   /   " + Math.max(0, (choice.until - t + 999) / 1000) + " s";
+        c = "Move again or touch anywhere to cancel.";
+      }
       if (cueBusy) a = "YOUR CHOICE";
       pct = cueBusy ? 1000 : (int) Math.max(0, (choice.until - t) * 1000 / choice.duration);
     } else if (phase == LISTEN) {
@@ -926,12 +946,18 @@ public final class MainActivity extends Activity implements Capture.Sink {
       if (mode == 4) {
         a = "PINNED   /   " + MOVES[movement].toUpperCase(Locale.ROOT);
         b = words[pinned];
-        c = "Move once to preview. Move again to confirm, or wait to cancel.";
+        c =
+            fastSend()
+                ? "Quick Send · Move once to start a 3-second countdown."
+                : "Move once to preview. Move again to confirm, or wait to cancel.";
         pct = 0;
       }
       if (mode == 3) {
         b = "Your rhythms";
-        c = "Use a saved rhythm or scroll down to teach one.";
+        c =
+            fastSend()
+                ? "Quick Send · Use a learned rhythm. Move again to cancel."
+                : "Use a saved rhythm or scroll down to teach one.";
         pct = 0;
       }
     } else {
@@ -1024,6 +1050,14 @@ public final class MainActivity extends Activity implements Capture.Sink {
   @Override
   public void onRequestPermissionsResult(int code, String[] names, int[] grants) {
     super.onRequestPermissionsResult(code, names, grants);
+    if (code == 54 || code == 55) {
+      care.permissionDialog = false;
+      toast(
+          grants.length > 0 && grants[0] == 0
+              ? "Permission enabled. Choose the option again."
+              : "Permission unavailable.");
+      return;
+    }
     if (code == 19) {
       if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) {
         if (resumed) {
@@ -1069,6 +1103,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void stopListening() {
+    slideStart = null;
     endBackground();
     cueBusy = false;
     rhythm.reset();
@@ -1152,11 +1187,31 @@ public final class MainActivity extends Activity implements Capture.Sink {
     }
     Detector.Verdict v = model.predict(e, fused());
     feedback = v.why + "  •  " + (now() - e.time) + " ms";
+    diagnostics =
+        v.why
+            + " · Sound distance "
+            + value(v.distance)
+            + " / "
+            + value(model.radius)
+            + " · Motion "
+            + value(e.motion)
+            + " m/s²"
+            + (e.f.length > 7 ? " · Low band " + Math.round(e.f[7] * 100) + "%" : "")
+            + (model.set[0].f.length == 7 ? " · Legacy profile" : "");
     if (v.accepted) accepted++;
     else rejected++;
     if (page == 1) {
       if (testing && e.time >= begin && e.time < end) recordEvent(e, v, now() - e.time);
     } else if (page == 0 && v.accepted) {
+      if (control.active) {
+        control.taps.add(e.time);
+        return;
+      }
+      if (choice.scheduled) {
+        cancelSend();
+        return;
+      }
+      if (mode == 3 || mode == 1) Feedback.play(this, mic, 0, haptic());
       if (story) {
         nextPage();
         return;
@@ -1164,6 +1219,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
       if (rhythm.learning >= 0 || mode == 3) rhythm.add(e.time);
       else if (mode == 4) {
         if (e.time < choice.lock || e.time < choice.start) return;
+        if (schedule(pinned)) return;
         outcome(choice.choose(pinned, e.time, now()));
         if (choice.pending >= 0) preview();
       } else if (mode == 2) {
@@ -1183,12 +1239,14 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   void outcome(int i) {
     if (i == -2) {
+      if (mic != null) Feedback.play(this, mic, 3, haptic());
       feedback = "Preview expired or group ignored";
       return;
     }
     if (i < 0) return;
     rhythm.times.clear();
     confirmed++;
+    if (mic != null) Feedback.play(this, mic, 2, haptic());
     care.send(words[i]);
     spoken = words[i];
     speaking = true;
@@ -1221,6 +1279,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   @Override
   public boolean dispatchTouchEvent(MotionEvent e) {
+    if (choice.scheduled && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+      cancelSend();
+      return true;
+    }
     if (mic != null
         && !speaking
         && (e.getActionMasked() == MotionEvent.ACTION_DOWN
@@ -1233,7 +1295,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
       new Runnable() {
         @Override
         public void run() {
-          if (!resumed && !background) return;
+          if (!resumed) return;
           if (mic != null) {
             if (wave != null) wave.push(mic.level);
             if (phase == BASE && mic.ready) {
@@ -1246,6 +1308,11 @@ public final class MainActivity extends Activity implements Capture.Sink {
               else {
                 listen();
                 show(0);
+                if (slideStart != null) {
+                  Pairing p = slideStart;
+                  slideStart = null;
+                  control.open(p);
+                }
               }
             } else if (phase == LISTEN && fused() && !mic.movingData())
               failure("Motion signal lost. Check placement or select microphone only.");
@@ -1259,7 +1326,8 @@ public final class MainActivity extends Activity implements Capture.Sink {
               cueDue = now() + 300;
               cueIndex = -1;
             }
-            accessTick();
+            if (control.active) control.tick();
+            else accessTick();
           }
           if (testing && now() >= end + 520) finishTrial();
           if (run.active && !testing && now() >= run.resumeAt) guidedStep();
@@ -1272,6 +1340,33 @@ public final class MainActivity extends Activity implements Capture.Sink {
   protected void onResume() {
     super.onResume();
     resumed = true;
+    if (boundService != null && boundService.ending) sessionEnded();
+    else if (boundService != null && boundService.visible != this) boundService.attach(this);
+    else if (ListeningService.live && !bound) bindSession();
+    if (slidesPending != null) {
+      Pairing p = slidesPending;
+      slidesPending = null;
+      if (model != null && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == 0) {
+        new AlertDialog.Builder(this)
+            .setTitle("Connect to slide viewer?")
+            .setMessage(
+                "Return the phone to the same position on "
+                    + surface
+                    + ". Only slide navigation and page numbers are shared with "
+                    + p.ip
+                    + ".")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(
+                "Connect",
+                (d, n) -> {
+                  if (page == 0 && care.link == null) {
+                    start();
+                    slideStart = p;
+                  }
+                })
+            .show();
+      }
+    }
     handler.removeCallbacks(tick);
     handler.post(tick);
     if (awaitSession) {
@@ -1288,7 +1383,18 @@ public final class MainActivity extends Activity implements Capture.Sink {
   @Override
   protected void onPause() {
     resumed = false;
-    if (background && phase == LISTEN && page == 0 && !isFinishing()) {
+    if (care.permissionDialog && care.receiving()) {
+      handler.removeCallbacks(tick);
+      super.onPause();
+      return;
+    }
+    if (background
+        && boundService != null
+        && !boundService.ending
+        && !isFinishing()
+        && (phase == LISTEN && page == 0 || page == 3 && care.receiving())) {
+      handler.removeCallbacks(tick);
+      boundService.detach(this);
       super.onPause();
       return;
     }
@@ -1303,6 +1409,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   @Override
   protected void onDestroy() {
+    if (background && boundService != null && boundService.visible == null) {
+      unbindSession();
+      background = false;
+    }
     stopListening();
     care.close();
     handler.removeCallbacksAndMessages(null);
@@ -1312,6 +1422,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   @Override
   public void onBackPressed() {
+    if (control.active) {
+      show(0);
+      return;
+    }
     if (story) {
       show(0);
       return;
@@ -1634,7 +1748,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
             + value(model.background)
             + ","
             + value(model.tapMedian)
-            + ",1.4,"
+            + ",1.5,"
             + MOVES[movement]
             + ","
             + model.positives
@@ -1754,6 +1868,18 @@ public final class MainActivity extends Activity implements Capture.Sink {
   @Override
   protected void onActivityResult(int code, int result, Intent i) {
     super.onActivityResult(code, result, i);
+    if (code == 60 || code == 61) {
+      if (result == RESULT_OK && i != null) Backup.file(this, i.getData(), code == 60);
+      return;
+    }
+    if (code == 63) {
+      if (result == RESULT_OK && i != null) {
+        Pairing p = Pairing.parse(i.getStringExtra("pair"));
+        if (p != null && p.slides) slidesPending = p;
+        else toast("Scan a TapVoice viewer code");
+      }
+      return;
+    }
     if (code == 37) {
       show(3);
       if (result == RESULT_OK && i != null) care.scanned(i.getStringExtra("pair"));
@@ -1805,9 +1931,48 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   void settings() {
     text(body, "Settings", 26, INK, true, 10);
-    info(body, "TapVoice 1.4   ·   Listening pauses here.");
+    info(body, "TapVoice 1.5   ·   Listening pauses here.");
     LinearLayout general = panel(WHITE);
     text(general, "Communication", 18, INK, true, 0);
+    option(
+        general,
+        "Quick Send · " + (fastSend() ? "On" : "Off"),
+        () -> {
+          if (fastSend()) {
+            prefs.edit().putBoolean("fastSend", false).apply();
+            show(2);
+            return;
+          }
+          new AlertDialog.Builder(this)
+              .setTitle("Enable Quick Send?")
+              .setMessage(
+                  "A pinned movement or learned rhythm will speak and share with a connected"
+                      + " caregiver after three seconds. Move again or touch to cancel. Use only"
+                      + " for routine messages.")
+              .setNegativeButton("Cancel", null)
+              .setPositiveButton(
+                  "Enable",
+                  (d, i) -> {
+                    prefs.edit().putBoolean("fastSend", true).apply();
+                    show(2);
+                  })
+              .show();
+        });
+    option(
+        general,
+        "Vibration feedback · " + (haptic() ? "On" : "Off"),
+        () -> {
+          prefs.edit().putBoolean("haptic", !haptic()).apply();
+          show(2);
+        });
+    LinearLayout files = panel(WHITE);
+    text(files, "Boards and preferences", 18, INK, true, 0);
+    info(
+        files,
+        "Backup files contain private phrase text. Store them securely. Calibration and test"
+            + " records stay here.");
+    option(files, "Save backup", () -> Backup.pick(this, true));
+    option(files, "Restore backup", () -> Backup.pick(this, false));
     option(
         general,
         "Language   ·   " + LANGS[language],
@@ -1854,7 +2019,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
           general,
           "Listen to each phrase. Move once after it finishes. Repeat after the spoken preview to"
               + " confirm. Requires a local voice.");
-    if (mode == 3)
+    if (mode == 3 && !fastSend())
       info(
           general,
           "After setup, scroll to Listening tools on Speak to teach rhythms. Repeat a recognised"
@@ -2142,7 +2307,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
       show(0);
       return;
     }
-    if (phase != LISTEN || rhythm.learning >= 0 || speaking) {
+    if (phase != LISTEN || rhythm.learning >= 0 || speaking || choice.pending >= 0) {
       toast("Wait for a listening gap after setup");
       return;
     }
@@ -2175,27 +2340,107 @@ public final class MainActivity extends Activity implements Capture.Sink {
             (d, i) -> {
               if (!resumed || phase != LISTEN) return;
               try {
-                background = true;
-                ListeningService.stopped =
-                    () -> {
-                      background = false;
-                      failure("Screen-off session ended.");
-                    };
-                startForegroundService(new Intent(this, ListeningService.class));
-                show(0);
-                toast("Session started. Check the notification.");
+                beginSession(false);
               } catch (RuntimeException ex) {
                 endBackground();
-                toast("Could not start background listening");
+                toast("Could not start session");
               }
             })
         .show();
   }
 
-  void endBackground() {
-    if (!background) return;
-    ListeningService.stopped = null;
+  String diagnostics = "";
+  final Control control = new Control(this);
+  Pairing slidesPending, slideStart;
+
+  boolean fastSend() {
+    return prefs.getBoolean("fastSend", false);
+  }
+
+  boolean haptic() {
+    return prefs.getBoolean("haptic", false);
+  }
+
+  boolean schedule(int i) {
+    if (!fastSend() || choice.pending >= 0) return false;
+    choice.schedule(i, now());
+    Feedback.play(this, mic, 1, haptic());
+    render();
+    return true;
+  }
+
+  void cancelSend() {
+    choice.clear(now());
+    rhythm.times.clear();
+    Feedback.play(this, mic, 3, haptic());
+    feedback = "Quick Send cancelled";
+    render();
+  }
+
+  ListeningService boundService;
+  boolean bound;
+  final ServiceConnection connection =
+      new ServiceConnection() {
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+          boundService = ((ListeningService.Local) binder).service();
+          if (!resumed) {
+            endBackground();
+            return;
+          }
+          boundService.attach(MainActivity.this);
+        }
+
+        public void onServiceDisconnected(ComponentName name) {
+          sessionEnded();
+        }
+      };
+
+  void bindSession() {
+    if (!bound) bound = bindService(new Intent(this, ListeningService.class), connection, 0);
+  }
+
+  void unbindSession() {
+    if (bound) unbindService(connection);
+    bound = false;
+    boundService = null;
+  }
+
+  void beginSession(boolean receiver) {
+    if (Build.VERSION.SDK_INT >= 33
+        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != 0) {
+      care.permissionDialog = true;
+      requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 55);
+      return;
+    }
+    if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {
+      toast("Enable notifications first");
+      return;
+    }
+    try {
+      background = true;
+      startForegroundService(
+          new Intent(this, ListeningService.class).putExtra("receiver", receiver));
+      bindSession();
+      if (!bound) throw new IllegalStateException();
+      show(receiver ? 3 : 0);
+    } catch (RuntimeException ex) {
+      endBackground();
+      toast("Session unavailable");
+    }
+  }
+
+  void sessionEnded() {
     background = false;
+    unbindSession();
+    if (care.receiving()) care.close();
+    failure("Background session ended.");
+  }
+
+  void endBackground() {
+    if (!background && !bound) return;
+    background = false;
+    if (boundService != null) boundService.visible = null;
+    unbindSession();
     stopService(new Intent(this, ListeningService.class));
   }
 
@@ -2265,7 +2510,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
       double[][] b = bank();
       int i = rhythm.learning;
       for (int j = 0; j < 6; j++)
-        if (i != j && Rhythm.error(pattern, b[j]) < .55) {
+        if (i != j && Rhythm.overlap(pattern, b[j])) {
           rhythm.takes.clear();
           feedback = "Too close to " + words[j] + ". Try a different count.";
           return;
@@ -2281,11 +2526,13 @@ public final class MainActivity extends Activity implements Capture.Sink {
       feedback = "No clear rhythm match";
       return;
     }
+    if (schedule(i)) return;
     outcome(choice.choose(i, now(), now()));
     if (choice.pending >= 0) preview();
   }
 
   void preview() {
+    if (choice.pending >= 0 && mic != null) Feedback.play(this, mic, 1, haptic());
     if (choice.pending < 0 || !voice) return;
     cue(
         new String[] {"Selected. ", "चुना गया। ", "തിരഞ്ഞെടുത്തു. ", "தேர்வு. "}[language]

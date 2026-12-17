@@ -82,7 +82,7 @@ public final class CareSoak {
           if (pause > 0) Thread.sleep(pause);
         }
         client.close();
-        expect(receiver, "lost Connection ended. Check Wi-Fi and pair again.");
+        expect(receiver, "lost Disconnected. Check Wi-Fi or try Bluetooth.");
       }
     }
     report("passed");

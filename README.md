@@ -2,15 +2,23 @@
 
 **One comfortable movement can select a phrase.** TapVoice is a native Android prototype for people who can move against a nearby rigid surface and find precise touchscreen targeting difficult. Use a favourite phrase, follow spoken or visual choices, or teach a rhythm. Touch remains available throughout everyday use.
 
-[Download the Android APK](https://github.com/sivaramsajeesh/TapVoice/releases/latest/download/TapVoice.apk) · [Releases](https://github.com/sivaramsajeesh/TapVoice/releases) · [Field testing](docs/Field-test.txt)
+[Stable 1.4 APK](https://github.com/sivaramsajeesh/TapVoice/releases/latest/download/TapVoice.apk) · [Releases](https://github.com/sivaramsajeesh/TapVoice/releases) · [Field testing](docs/Field-test.txt)
 
 Android 8.0 and newer. This is a development-signed prototype. The microphone is optional for touch use.
 
 <p><img src="docs/board.png" width="30%" alt="TapVoice phrase board"> <img src="docs/lab.png" width="30%" alt="Sensor comparison lab"> <img src="docs/settings.png" width="30%" alt="Language and scanning preferences"></p>
 
-## Version 1.4 · Try a request without scanning
+## Test version 1.5
 
-Install the update on both phones. Care uses a new protocol incompatible with 1.3. Local communication still works without pairing. Existing phrase edits and rhythms open under Everyday.
+[Android APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v1.5.0-rc.1/TapVoice.apk) · [Windows x64 viewer](https://github.com/sivaramsajeesh/TapVoice/releases/download/v1.5.0-rc.1/TapVoice-Companion.zip) · [Setup, changes, test targets and Round 2 demo](docs/Testing-1.5.md)
+
+Choose **Speak** for local communication. Add **Care** for a paired caregiver. Disconnect Care before opening **Speak → Listening tools → Control** for a foreground timer or presentation. Quick Send is off by default. Turn it on only after checking your movement and false triggers. For routine communication only.
+
+<p><img src="docs/care.png" width="30%" alt="Care pairing"> <img src="docs/control.png" width="30%" alt="Offline timer and slide pairing"></p>
+
+## Try a request without scanning
+
+Install the update on both phones. Use 1.5 on both phones for these instructions. Local communication still works without pairing. Existing phrase edits and rhythms open under Everyday.
 
 Choose **Settings → Board → Care needs**, choose **Mode → Pinned phrase**, and select a frequent request such as “I need water”. On Speak, set up a movement, then make it once for a preview. Wait for the voice to finish and move again to confirm. To cancel, wait without repeating. Settings offers 5, 8, 12 and 20 second confirmation windows.
 
@@ -27,11 +35,11 @@ Everyday, Care needs and Classroom each have six editable phrases in English, Hi
 
 ## Two-phone caregiver test
 
-1. On trusted Wi-Fi, open **Care → Receive requests** on the caregiver phone. Keep the receiver screen open. Pairing details expire after three minutes. Do not publish the pairing code.
-2. On the sender, select **Care → Scan caregiver QR** and confirm the destination. Camera permission is optional. If needed, use **Enter details manually** with the displayed local address and 20-character key. Guest network isolation, VPNs or firewalls may block TCP 41713.
+1. On trusted Wi-Fi, open **Care → Receive requests** on the caregiver phone. Keep the receiver screen open until connected. Pairing details expire after three minutes. Do not publish the pairing code.
+2. On the sender, select **Care → Scan caregiver QR** and confirm the destination. Camera permission is optional. If needed, use **Enter details manually** with the displayed address including its port and the 20-character key. Guest network isolation, VPNs or firewalls may block the assigned port.
 3. Confirm a phrase. **Delivered** means the receiving app accepted the message. A person must explicitly choose one of four replies. The sender displays the reply in the board language and can read it aloud on Speak. **Reply delivered** confirms receipt by the sender app.
 4. Try **Withdraw request** while a reply is pending. Wait for confirmation. If the receiver already replied, that reply takes precedence. Only one request may be outstanding. Other confirmed phrases stay local while waiting.
-5. If a reply has not arrived in 30 seconds, check directly. Leaving the receiver ends pairing. Reconnect after a disconnection. Always use another channel for urgent needs.
+5. If a reply has not arrived in 30 seconds, check directly. Enable background receiving to lock the receiver. Changing tabs ends receiving. Reconnect after a disconnection. Always use another channel for urgent needs.
 
 ## Guided field check
 
@@ -46,9 +54,9 @@ Choose a nonvisual mode and enable an installed voice. On Speak, start listening
 ## How recognition works
 
 - Capture reads mono PCM at 16 kHz in 10 ms frames. A rolling noise estimate gates short impacts. Each detected onset yields a 120 ms feature window. The microphone and accelerometer share an elapsed-realtime clock for approximate alignment.
-- Detector measures zero crossings, waveform differences, energy decay, peak magnitude, peak timing and early energy. A two-neighbour distance score with a per-calibration threshold and nearest-distraction margin rejects ambiguous events. Leave-one-out checks reject inconsistent training sets. No downloaded model or cloud service is required.
+- Detector measures zero crossings, waveform differences, energy decay, peak magnitude, peak timing early energy and the energy fraction from a 350 Hz low-pass filter. A two-neighbour distance score with a per-calibration threshold and nearest-distraction margin rejects ambiguous events. Leave-one-out checks reject inconsistent training sets. No downloaded model or cloud service is required.
 - The motion threshold uses the weakest quick or second-weakest full tap and strongest background peak, bounded below by a noise margin and a 0.004 m/s² floor. It measures changes between successive acceleration vectors. If all three quick or at least four of five full movements reach the threshold, automatic mode checks peak acceleration change near the acoustic onset. Loss of paired motion pauses recognition. A knock from another person on the same surface can still pass.
-- Choice uses the phrase highlighted at estimated onset, requires confirmation, rejects stale events and lets previews expire. Listening is gated during speech and briefly after touchscreen contact.
+- Choice uses the phrase highlighted at estimated onset, normally requires confirmation, rejects stale events and lets previews expire. Listening is gated during speech and briefly after touchscreen contact.
 - Test lab scores the same paired trial twice. The microphone-only reference uses the same features with the motion condition removed. The exported CSV preserves both decisions. See [field protocol](docs/Field-test.txt).
 
 ## Build and test
@@ -65,7 +73,7 @@ The supplied prototype APK was built directly with JDK 17 and Android SDK tools,
 
 ## Validation status
 
-Fifteen core tests include offline QR decoding, a real localhost socket exchange, withdrawal, stale reply handling and wrong-key rejection. Nine Robolectric tests run on Android 14 and 15 runtimes with injected data. These checks do not establish physical sensor accuracy, actual speech quality, lock-screen operation or two-phone Wi-Fi reliability.
+Core tests include offline QR decoding, a real localhost socket exchange, withdrawal, stale reply handling and wrong-key rejection. Robolectric tests run on Android 14 and 15 runtimes with injected data. These checks do not establish physical sensor accuracy, actual speech quality, lock-screen operation or two-phone Wi-Fi reliability.
 
 The optional [CareSoak harness](tools/CareSoak.java) runs synthetic requests on loopback. With JDK 17, from the repository root:
 
@@ -76,7 +84,7 @@ The arguments are duration and interval in seconds. One extended desktop run com
 
 ## Privacy and appropriate use
 
-The optional QR scanner uses CAMERA while the scan view is open. Preview frames are decoded locally and discarded. RECORD_AUDIO supports local recognition. Audio is never saved. Calibration features, timing templates, phrases and trial rows stay in app storage unless a user exports trials or shares confirmed phrases with a paired receiver. INTERNET enables direct local sockets. There is no cloud backend. The session uses an ephemeral random pairing secret, fresh challenges and directional AES-GCM keys. The protocol has not had an independent security audit. A short event history is held in memory. Foreground service, microphone service, notification and wake lock permissions support optional screen-off sessions.
+The optional QR scanner uses CAMERA while the scan view is open. Preview frames are decoded locally and discarded. RECORD_AUDIO supports local recognition. Audio is never saved. Calibration features, timing templates, phrases and trial rows stay in app storage unless a user exports trials, saves a plaintext settings backup or sends phrases to a paired receiver. INTERNET enables direct local sockets. There is no cloud backend. The session uses an ephemeral random pairing secret, fresh challenges and directional AES-GCM keys. The protocol has not had an independent security audit. A short event history is held in memory. Foreground service, microphone service, notification and wake lock permissions support optional screen-off sessions. Bluetooth Connect supports previously bonded devices. Connected-device service and network-state permissions support background receiving. The app does not change Wi-Fi settings. Vibration supports optional feedback and alerts.
 
 This is experimental partner-assisted communication. It requires a repeatable movement for surface input. A nearby person knocking on the same surface can cause mistakes. Keep another communication method available. It is unsuitable for emergencies or consent decisions.
 

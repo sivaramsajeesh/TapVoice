@@ -40,13 +40,17 @@ public final class ScanActivity extends Activity implements TextureView.SurfaceT
     root.setBackgroundColor(MainActivity.INK);
     root.setPadding(dp(20), dp(60), dp(20), dp(50));
     TextView title = new TextView(this);
-    title.setText("Scan caregiver code");
+    boolean slides = getIntent().getBooleanExtra("slides", false);
+    title.setText(slides ? "Scan slide viewer code" : "Scan caregiver code");
     title.setTextSize(25);
     title.setTypeface(Typeface.DEFAULT_BOLD);
     title.setTextColor(Color.WHITE);
     root.addView(title);
     tips = new TextView(this);
-    tips.setText("Point at the QR code on the other phone. Frames stay in memory on this phone.");
+    tips.setText(
+        slides
+            ? "Choose Pair phone on the computer and scan its QR code."
+            : "Point at the QR code on the other phone. Frames stay in memory on this phone.");
     tips.setTextSize(16);
     tips.setTextColor(MainActivity.SOFT);
     tips.setPadding(0, dp(12), 0, dp(14));
@@ -57,7 +61,7 @@ public final class ScanActivity extends Activity implements TextureView.SurfaceT
     preview.setSurfaceTextureListener(this);
     holder.addView(preview, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
     Button cancel = new Button(this);
-    cancel.setText("Back to manual pairing");
+    cancel.setText(slides ? "Cancel" : "Back to manual pairing");
     cancel.setAllCaps(false);
     cancel.setOnClickListener(v -> finish());
     root.addView(cancel, new LinearLayout.LayoutParams(-1, dp(56)));
@@ -111,7 +115,10 @@ public final class ScanActivity extends Activity implements TextureView.SurfaceT
 
   void problem(String message) {
     release();
-    tips.setText(message);
+    tips.setText(
+        getIntent().getBooleanExtra("slides", false)
+            ? "Check camera access and reopen the slide scanner."
+            : message);
   }
 
   void release() {

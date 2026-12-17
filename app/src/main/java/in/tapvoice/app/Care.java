@@ -10,6 +10,27 @@ import java.util.*;
 final class Care {
   final MainActivity a;
   CareLink link;
+
+  // Route on the main looper, so a request queued during a handoff reaches the current owner.
+  static final class Relay implements CareLink.Events {
+    final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    CareLink.Events target;
+
+    public void event(String t, String m) {
+      main.post(
+          () -> {
+            if (target != null) target.event(t, m);
+          });
+    }
+
+    static void route(CareLink link, CareLink.Events next) {
+      if (link == null) return;
+      if (!(link.events instanceof Relay)) link.events = new Relay();
+      ((Relay) link.events).target = next;
+    }
+  }
+
+  boolean permissionDialog;
   String status = "Local only", incoming = "", hostIp = "", code = "", announcement = "";
   final ArrayList<String> history = new ArrayList<>();
   boolean waiting, withdrawing, delivered;
@@ -58,7 +79,7 @@ final class Care {
 
   void scanned(String value) {
     Pairing data = Pairing.parse(value);
-    if (data == null) {
+    if (data == null || data.slides) {
       a.toast("Invalid pairing code");
       return;
     }
@@ -108,8 +129,12 @@ final class Care {
   }
 
   void close() {
+    if (receiving() && a.background) a.endBackground();
     session++;
-    if (link != null) link.close();
+    if (link != null) {
+      Relay.route(link, null);
+      link.close();
+    }
     link = null;
     clearRequest();
     replyIndex = -1;
@@ -129,20 +154,19 @@ final class Care {
   }
 
   void start(boolean host, String ip, String secret) {
+    connect(host, ip, secret, null);
+  }
+
+  void connect(boolean host, String ip, String secret, Radio radio) {
     close();
     int generation = session;
+    Pairing endpoint = new Pairing(ip, secret);
     hostIp = ip;
     code = secret;
     status = host ? "Opening receiver…" : "Connecting…";
-    link =
-        new CareLink(
-            host,
-            secret,
-            (type, msg) ->
-                a.handler.post(
-                    () -> {
-                      if (generation == session) event(type, msg);
-                    }));
+    link = new CareLink(host, secret, new Relay(), host ? 0 : endpoint.port());
+    Relay.route(link, this::event);
+    link.transport = radio;
     if (host) {
       a.getWindow()
           .addFlags(
@@ -158,12 +182,21 @@ final class Care {
           },
           180000);
     }
-    link.start(ip);
+    link.start(endpoint.address());
+    CareLink current = link;
+    if (!host)
+      a.handler.postDelayed(
+          () -> {
+            if (link == current && !current.ready) current.fail();
+          },
+          20000);
     a.show(3);
   }
 
   void event(String type, String msg) {
     status = msg;
+    if (type.equals("waiting") && link != null && link.server != null)
+      hostIp = hostIp.split(":")[0] + ":" + link.server.getLocalPort();
     if (type.equals("lost") || type.equals("ready") && !receiving())
       a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
     if (type.equals("delivered")) {
@@ -206,6 +239,8 @@ final class Care {
       log("Caregiver acknowledged");
     }
     if (type.equals("lost")) {
+      Relay.route(link, null);
+      if (receiving() && a.background) a.endBackground();
       replyIndex = -1;
       if (waiting) {
         status = "Disconnected · No acknowledgement";
@@ -296,7 +331,7 @@ final class Care {
     LinearLayout box = a.box(false);
     box.setPadding(a.dp(20), 0, a.dp(20), 0);
     EditText ip = a.add(box, new EditText(a), 4);
-    ip.setHint("Wi-Fi address, e.g. 192.168.1.5");
+    ip.setHint("Address e.g. 192.168.1.5:52100");
     ip.setSingleLine();
     ip.setInputType(
         android.text.InputType.TYPE_CLASS_TEXT
@@ -330,11 +365,73 @@ final class Care {
         .show();
   }
 
+  @android.annotation.SuppressLint("MissingPermission")
+  void bluetooth() {
+    if (android.os.Build.VERSION.SDK_INT >= 31
+        && a.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != 0) {
+      a.requestPermissions(new String[] {android.Manifest.permission.BLUETOOTH_CONNECT}, 54);
+      return;
+    }
+    try {
+      android.bluetooth.BluetoothAdapter adapter =
+          a.getSystemService(android.bluetooth.BluetoothManager.class).getAdapter();
+      if (adapter == null || !adapter.isEnabled()) {
+        a.toast("Enable Bluetooth and pair both phones in Android Settings.");
+        return;
+      }
+      java.util.List<android.bluetooth.BluetoothDevice> peers =
+          new ArrayList<>(adapter.getBondedDevices());
+      if (peers.isEmpty()) {
+        a.toast("Pair both phones in Android Settings first.");
+        return;
+      }
+      String[] names = new String[peers.size() + 1];
+      names[0] = "Receive on this phone";
+      for (int i = 0; i < peers.size(); i++)
+        names[i + 1] =
+            "Send to " + peers.get(i).getName() + " · " + peers.get(i).getAddress().substring(12);
+      new AlertDialog.Builder(a)
+          .setTitle("Bluetooth care session")
+          .setItems(
+              names,
+              (d, n) -> {
+                if (n == 0) {
+                  connect(true, "Bluetooth", CareLink.token(), new Radio(adapter, null));
+                  return;
+                }
+                EditText key = new EditText(a);
+                key.setHint("Receiver’s 20-character code");
+                key.setSingleLine();
+                new AlertDialog.Builder(a)
+                    .setTitle("Share phrases with this device?")
+                    .setView(key)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton(
+                        "Connect",
+                        (x, y) -> {
+                          String secret =
+                              key.getText()
+                                  .toString()
+                                  .replaceAll("[ -]", "")
+                                  .toUpperCase(Locale.ROOT);
+                          if (CareLink.validId(secret))
+                            connect(
+                                false, "Bluetooth", secret, new Radio(adapter, peers.get(n - 1)));
+                          else a.toast("Check the code and try again.");
+                        })
+                    .show();
+              })
+          .show();
+    } catch (RuntimeException e) {
+      a.toast("Bluetooth unavailable. Use Wi-Fi instead.");
+    }
+  }
+
   void page() {
     a.text(a.body, "Caregiver", 26, INK, true, 10);
     a.info(
         a.body,
-        "Connect two phones on the same trusted Wi-Fi. Only confirmed phrases go to the paired"
+        "Use trusted Wi-Fi or paired Bluetooth phones. Sent phrases go to the paired"
             + " receiver.");
     LinearLayout card = a.panel(INK);
     a.text(
@@ -357,13 +454,16 @@ final class Care {
               () ->
                   a.startActivityForResult(new android.content.Intent(a, ScanActivity.class), 37)),
           9);
+      a.add(card, a.button("Bluetooth · paired devices", WHITE, INK, this::bluetooth), 9);
       a.add(card, a.button("Enter details manually", 0xff504943, WHITE, this::join), 9);
     } else {
       if (receiving()) {
         if (!link.ready) {
-          if (link.server != null && link.server.isBound()) qr(card);
+          if (link.server != null && hostIp.contains(":")) qr(card);
           a.infoLight(
-              card, "Scan from the other phone or enter these details. Code expires in 3 minutes.");
+              card,
+              "Pair within 3 minutes. Use the QR on Wi-Fi or enter the details on the other"
+                  + " phone.");
           a.text(card, hostIp, 22, WHITE, true, 10);
           a.text(card, code.replaceAll("(.{4})(?!$)", "$1 "), 17, APRICOT, true, 8)
               .setTextIsSelectable(true);
@@ -377,7 +477,24 @@ final class Care {
                 10);
           }
         }
-        a.infoLight(card, "Keep this screen open. Leaving the receiver ends pairing.");
+        if (link.ready)
+          a.add(
+              card,
+              a.button(
+                  a.background ? "End background receiving" : "Receive in background · 30 min",
+                  WHITE,
+                  INK,
+                  () -> {
+                    if (a.background) a.endBackground();
+                    else a.beginSession(true);
+                    update();
+                  }),
+              10);
+        a.infoLight(
+            card,
+            a.background
+                ? "Open the notification to reply. Leaving Care ends pairing."
+                : "Keep this screen open or enable background receiving.");
       } else if (link.ready) {
         if (waiting) {
           a.text(card, outgoing, 21, WHITE, true, 10);
@@ -408,7 +525,7 @@ final class Care {
             + " personal reply.");
     a.info(
         help,
-        "Use version 1.4 on both phones. One request at a time. Later phrases stay local until a"
+        "Use version 1.5 on both phones. One request at a time. Later phrases stay local until a"
             + " reply. For routine requests only. Use another method for urgent needs.");
     if (!history.isEmpty()) {
       LinearLayout h = a.panel(WHITE);

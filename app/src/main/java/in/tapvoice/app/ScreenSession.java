@@ -1,0 +1,241 @@
+package in.tapvoice.app;
+
+import android.app.NotificationManager;
+import java.util.Arrays;
+
+/** Main-looper ownership transfer. Only immutable configuration and session data survive detach. */
+final class ScreenSession implements Capture.Sink, Runnable {
+  final ListeningService service;
+  final Choice choice = new Choice();
+  final Rhythm group = new Rhythm();
+  Capture mic;
+  CareLink link;
+  Speech speech;
+  Detector.Model model;
+  String[] words;
+  String lang, status, incoming, outgoing, announcement = "";
+  boolean fused, fast, haptic, waiting, withdrawing, delivered, busy, away;
+  int pin, mode, speed, index = -1, language;
+  long due, opened;
+  double[][] bank;
+
+  ScreenSession(ListeningService s) {
+    service = s;
+  }
+
+  void take(MainActivity a) {
+    away = true;
+    model = a.model;
+    fused = a.fused();
+    words = a.words.clone();
+    lang = a.lang();
+    language = a.language;
+    mode = a.mode;
+    pin = a.pinned;
+    speed = a.SPEED[a.speedIndex];
+    bank = a.bank();
+    fast = a.fastSend();
+    haptic = a.haptic();
+    choice.duration = a.choice.duration;
+    choice.clear(Capture.time());
+    group.reset();
+    index = -1;
+    due = Capture.time() + 1100;
+    a.choice.clear(a.now());
+    a.speech.stop();
+    a.speaking = a.cueBusy = false;
+    Care c = a.care;
+    link = c.link;
+    status = c.status;
+    incoming = c.incoming;
+    outgoing = c.outgoing;
+    waiting = c.waiting;
+    withdrawing = c.withdrawing;
+    delivered = c.delivered;
+    c.session++;
+    c.link = null;
+    Care.Relay.route(link, this::event);
+    mic = a.mic;
+    a.mic = null;
+    if (mic != null) {
+      mic.sink = this;
+      mic.ignoreBefore = Capture.time() + 500;
+      speech = new Speech(service, () -> {});
+      busy = false;
+      run();
+      service.main.postDelayed(
+          () -> {
+            if (away && speech != null && !speech.ready) service.finishSession();
+          },
+          12000);
+    } else if (!service.receiver) service.finishSession();
+  }
+
+  void restore(MainActivity a) {
+    if (!away) return;
+    away = false;
+    service.main.removeCallbacks(this);
+    if (speech != null) speech.close();
+    speech = null;
+    service.getSystemService(NotificationManager.class).cancel(14);
+    Care c = a.care;
+    c.link = link;
+    c.status = status;
+    c.incoming = incoming;
+    c.outgoing = outgoing;
+    c.waiting = waiting;
+    c.withdrawing = withdrawing;
+    c.delivered = delivered;
+    Care.Relay.route(link, c::event);
+    link = null;
+    if (service.receiver)
+      a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    if (mic != null) {
+      a.mic = mic;
+      mic.sink = a;
+      mic.ignoreBefore = a.now() + 450;
+      mic = null;
+      a.phase = a.LISTEN;
+      a.model = model;
+      a.next = a.now() + 450;
+    }
+    a.background = true;
+    a.show(service.receiver ? 3 : 0);
+  }
+
+  void event(String type, String text) {
+    if (!away) {
+      if (service.visible != null) service.visible.care.event(type, text);
+      return;
+    }
+    status = text;
+    switch (type) {
+      case "request":
+        incoming = text;
+        status = "New request";
+        service.alert();
+        break;
+      case "cancelled":
+        waiting = withdrawing = delivered = false;
+        incoming = outgoing = "";
+        service.getSystemService(NotificationManager.class).cancel(14);
+        break;
+      case "delivered":
+        delivered = true;
+        status = "Delivered · Awaiting a reply";
+        break;
+      case "ack":
+        waiting = withdrawing = delivered = false;
+        outgoing = "";
+        int n = Arrays.asList(CareLink.REPLIES).indexOf(text);
+        announcement = Care.LOCAL_REPLIES[language][n];
+        status = "Caregiver · " + announcement;
+        break;
+      case "lost":
+        status = waiting ? "Disconnected · No acknowledgement" : "Disconnected";
+        link = null;
+        waiting = withdrawing = delivered = false;
+        incoming = outgoing = "";
+        if (service.receiver) service.finishSession();
+        else announcement = status;
+        break;
+    }
+  }
+
+  public void failure(String reason) {
+    service.finishSession();
+  }
+
+  void say(String text, boolean preview) {
+    busy = true;
+    mic.ignoreBefore = Long.MAX_VALUE;
+    Runnable done =
+        () -> {
+          if (!away || mic == null) return;
+          busy = false;
+          opened = Capture.time() + 400;
+          mic.ignoreBefore = opened;
+          due = opened + speed;
+          if (preview) {
+            choice.lock = opened;
+            choice.until = opened + choice.duration;
+          }
+        };
+    if (!speech.say(text, lang, done, service::finishSession)) service.finishSession();
+  }
+
+  void result(int n) {
+    if (n >= 0) {
+      if (link != null && link.request(words[n])) {
+        waiting = true;
+        outgoing = words[n];
+        status = "Sending to caregiver…";
+      }
+      Feedback.play(service, mic, 2, haptic);
+      say(words[n], false);
+      index = -1;
+    } else if (choice.pending >= 0 && !choice.scheduled) say(words[choice.pending], true);
+  }
+
+  void direct(int n, long t) {
+    if (fast && choice.pending < 0) {
+      choice.schedule(n, Capture.time());
+      Feedback.play(service, mic, 1, haptic);
+    } else result(choice.choose(n, t, Capture.time()));
+  }
+
+  public void sound(Detector.Sample e) {
+    if (!away || busy || !model.predict(e, fused).accepted) return;
+    if (choice.scheduled) {
+      choice.clear(Capture.time());
+      Feedback.play(service, mic, 3, haptic);
+      return;
+    }
+    if (mode == 3 || mode == 1) Feedback.play(service, mic, 0, haptic);
+    if (mode == 3) group.add(e.time);
+    else if (mode == 4) direct(pin, e.time);
+    else if (mode == 2
+        && index >= 0
+        && e.time >= opened
+        && e.time <= (choice.pending >= 0 ? choice.until : due))
+      result(choice.choose(index, e.time, Capture.time()));
+    else if (mode == 1) choice.tap(e.time, Capture.time(), speed, true);
+  }
+
+  public void run() {
+    if (!away || mic == null) return;
+    if (fused && !mic.movingData() && mic.worker != null) {
+      service.finishSession();
+      return;
+    }
+    long t = Capture.time();
+    if (!busy && speech.ready) {
+      int old = choice.pending;
+      int n = choice.update(t);
+      if (n >= 0 || old < 0 && choice.pending >= 0) result(n);
+      else if (mode == 3 && group.due(t)) {
+        int match = Rhythm.match(group.take(), bank);
+        if (match >= 0) direct(match, t);
+      } else if (choice.pending < 0 && !announcement.isEmpty()) {
+        String msg = announcement;
+        announcement = "";
+        say(msg, false);
+      } else if (mode == 2 && choice.pending < 0 && t >= due + 180) {
+        index = (index + 1) % 6;
+        say(words[index], false);
+      }
+    }
+    if (away) service.main.postDelayed(this, 75);
+  }
+
+  void close() {
+    away = false;
+    if (mic != null) mic.stop();
+    if (link != null) {
+      Care.Relay.route(link, null);
+      link.close();
+    }
+    if (speech != null) speech.close();
+  }
+}

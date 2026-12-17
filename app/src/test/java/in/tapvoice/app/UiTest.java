@@ -258,10 +258,21 @@ public class UiTest {
     }
     assertTrue(a.comparison().contains("balance: Wrist"));
     a.show(0);
+    ListeningService service = Robolectric.buildService(ListeningService.class).create().get();
     a.background = true;
+    a.boundService = service;
+    service.attach(a);
+    Capture original = a.mic;
     ctl.pause();
-    assertNotNull(a.mic);
-    a.background = false;
+    assertNull(a.mic);
+    assertSame(original, service.session.mic);
+    assertSame(service.session, original.sink);
+    ctl.resume();
+    assertSame(original, a.mic);
+    assertSame(a, original.sink);
+    a.endBackground();
+    service.finishSession();
+    ctl.pause();
     ctl.resume().pause();
     assertNull(a.mic);
     ctl.stop().destroy();
@@ -348,5 +359,114 @@ public class UiTest {
     assertTrue(a.care.status.contains("No acknowledgement"));
     assertFalse(a.care.waiting);
     ctl.pause().stop().destroy();
+  }
+
+  @Test
+  public void boardsAndControl() throws Exception {
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    a.prefs
+        .edit()
+        .putString("en0", "Hello")
+        .putString("profile.Desk", "secret")
+        .putString("trials", "private")
+        .putString("rhythm.profile.Desk.en.0", "250")
+        .apply();
+    org.json.JSONObject obj = Backup.export(a.prefs);
+    assertFalse(obj.toString().contains("secret"));
+    assertFalse(obj.toString().contains("private"));
+    assertEquals("Hello", Backup.validate(obj).get("en0"));
+    for (String key :
+        new String[] {"rhythm.profile.Desk.en.1", "lang", "trials", "mode", "pin.en"}) {
+      org.json.JSONObject bad = Backup.export(a.prefs);
+      bad.getJSONObject("settings").put(key, "1100");
+      try {
+        Backup.validate(bad);
+        fail(key);
+      } catch (java.io.IOException expected) {
+      }
+    }
+    a.model = new Detector.Model(new CoreTest().training());
+    a.voice = false;
+    a.mic = new Capture(a, a, false);
+    a.listen();
+    a.show(0);
+    a.control.open(null);
+    assertTrue(a.control.active);
+    snap(a, "control");
+    a.control.command(2);
+    assertTrue(a.control.timer.running);
+    assertEquals(0, a.confirmed);
+    a.show(0);
+    assertFalse(a.control.active);
+    assertFalse(a.control.timer.running);
+    a.setMode(4);
+    a.next = 0;
+    Detector.Sample e = new CoreTest().make(true, 3, .5);
+    assertFalse(a.fastSend());
+    a.prefs.edit().putBoolean("fastSend", true).apply();
+    a.sound(new Detector.Sample(a.now(), e.f, .5));
+    assertTrue(a.choice.scheduled);
+    a.sound(new Detector.Sample(a.now() + 800, e.f, .5));
+    assertFalse(a.choice.scheduled);
+    assertEquals(0, a.confirmed);
+    ctl.pause().stop().destroy();
+  }
+
+  @Test
+  public void receiverHandoff() {
+    ListeningService service = Robolectric.buildService(ListeningService.class).create().get();
+    service.receiver = true;
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    a.care.link = new CareLink(true, CareLink.token(), (t, m) -> {});
+    a.care.link.ready = true;
+    a.show(3);
+    a.background = true;
+    a.boundService = service;
+    service.attach(a);
+    ctl.pause().stop().destroy();
+    assertNull(service.visible);
+    assertNotNull(service.session.link);
+    service.session.event("request", "Test only");
+    org.robolectric.android.controller.ActivityController<MainActivity> fresh =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity b = fresh.get();
+    b.boundService = service;
+    service.attach(b);
+    assertEquals("Test only", b.care.incoming);
+    assertEquals(3, b.page);
+    assertNull(b.mic);
+    service.finishSession();
+    assertNull(b.care.link);
+    fresh.pause().stop().destroy();
+  }
+
+  @Test
+  public void typedForegroundStop() {
+    for (boolean receiver : new boolean[] {true, false}) {
+      ListeningService service = Robolectric.buildService(ListeningService.class).create().get();
+      Shadows.shadowOf(service.getApplication())
+          .grantPermissions(
+              android.Manifest.permission.RECORD_AUDIO,
+              android.Manifest.permission.POST_NOTIFICATIONS);
+      service.onStartCommand(
+          new android.content.Intent(service, ListeningService.class)
+              .putExtra("receiver", receiver),
+          0,
+          1);
+      assertTrue(ListeningService.live);
+      assertTrue(service.wake.isHeld());
+      assertEquals(
+          receiver
+              ? android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+              : android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+          service.getForegroundServiceType());
+      service.onStartCommand(new android.content.Intent().setAction("stop"), 0, 2);
+      assertFalse(ListeningService.live);
+      assertFalse(service.wake.isHeld());
+    }
   }
 }

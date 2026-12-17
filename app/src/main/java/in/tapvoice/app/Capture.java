@@ -6,7 +6,9 @@ import android.hardware.*;
 import android.media.*;
 import android.os.*;
 
-/** Foreground only. All timestamps use the device elapsed-realtime clock. */
+/**
+ * Shared by visible and screen-off sessions. All timestamps use the device elapsed-realtime clock.
+ */
 final class Capture implements SensorEventListener {
   interface Sink {
     void sound(Detector.Sample sample);
@@ -16,7 +18,8 @@ final class Capture implements SensorEventListener {
 
   final SensorManager sensors;
   final Handler main = new Handler(Looper.getMainLooper());
-  final Sink sink;
+  volatile Sink sink;
+  HandlerThread motion;
   final long[] stamps = new long[96];
   final double[] readings = new double[96];
   int pos;
@@ -41,7 +44,11 @@ final class Capture implements SensorEventListener {
       return;
     }
     Sensor s = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-    if (s != null) sensors.registerListener(this, s, 5000, main);
+    if (s != null) {
+      motion = new HandlerThread("TapVoiceMotion");
+      motion.start();
+      sensors.registerListener(this, s, 5000, new Handler(motion.getLooper()));
+    }
     worker = new Thread(this::loop, "TapVoiceAudio");
     worker.start();
   }
@@ -58,7 +65,7 @@ final class Capture implements SensorEventListener {
   public void onAccuracyChanged(Sensor s, int i) {}
 
   @Override
-  public void onSensorChanged(SensorEvent e) {
+  public synchronized void onSensorChanged(SensorEvent e) {
     float a = e.values[0], b = e.values[1], c = e.values[2];
     if (latest != 0) {
       stamps[pos] = e.timestamp / 1000000;
@@ -71,7 +78,7 @@ final class Capture implements SensorEventListener {
     z = c;
   }
 
-  double recentPeak(long start, long end) {
+  synchronized double recentPeak(long start, long end) {
     double peak = 0;
     for (int i = 0; i < stamps.length; i++)
       if (stamps[i] >= start && stamps[i] <= end) peak = Math.max(peak, readings[i]);
@@ -87,6 +94,7 @@ final class Capture implements SensorEventListener {
   void stop() {
     running = false;
     sensors.unregisterListener(this);
+    if (motion != null) motion.quitSafely();
     main.removeCallbacksAndMessages(null);
   }
 

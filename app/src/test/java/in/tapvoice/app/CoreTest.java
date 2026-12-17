@@ -247,4 +247,145 @@ public class CoreTest {
     assertNull(Pairing.parse("https://example.com/"));
     assertNull(Pairing.decode(new int[400 * 400], 400, 400));
   }
+
+  @Test
+  public void spectralAndLegacy() {
+    List<Detector.Sample> original = training();
+    assertTrue(original.get(0).f[7] > original.get(6).f[7]);
+    assertTrue(new Detector.Model(original).encode().startsWith("v2,"));
+    List<Detector.Sample> legacy = new ArrayList<>();
+    for (Detector.Sample s : original)
+      legacy.add(new Detector.Sample(s.time, Arrays.copyOf(s.f, 7), s.motion));
+    Detector.Model m = Detector.Model.decode(new Detector.Model(legacy).encode());
+    assertTrue(m.encode().startsWith("v1,"));
+    assertTrue(m.predict(original.get(0), true).accepted);
+    assertNull(Detector.Model.decode(m.encode().replace("v1", "v2")));
+  }
+
+  @Test
+  public void ambientStep() {
+    Detector d = new Detector();
+    for (int i = 0; i < 90; i++) d.push(new short[160], 10 * i);
+    short[] noise = new short[160];
+    Arrays.fill(noise, (short) 900);
+    for (int i = 90; i < 280; i++) d.push(noise, 10 * i);
+    assertTrue(d.floor > .022);
+  }
+
+  @Test
+  public void directDelayAndStale() {
+    Choice c = new Choice();
+    c.schedule(4, 100);
+    assertEquals(-1, c.update(3100));
+    c.clear(3120);
+    assertEquals(-1, c.update(3500));
+    c.schedule(2, 4000);
+    assertEquals(2, c.update(7200));
+    assertEquals(-1, c.update(7300));
+    c.schedule(2, 8000);
+    assertEquals(-2, c.update(14000));
+    assertTrue(Rhythm.overlap(new double[] {250}, new double[] {1100}));
+  }
+
+  @Test
+  public void timerClock() {
+    Control.Timer t = new Control.Timer();
+    t.toggle(100);
+    assertEquals(299900, t.remaining(200));
+    t.toggle(300);
+    assertEquals(299800, t.remaining(1000));
+    t.add();
+    assertEquals(359800, t.remaining(1500));
+    assertFalse(t.restart(1600));
+    assertTrue(t.restart(1700));
+    assertFalse(t.tick(301699));
+    assertTrue(t.tick(301700));
+    assertFalse(t.tick(301701));
+  }
+
+  @Test
+  public void dynamicPairing() throws Exception {
+    String key = CareLink.token();
+    Pairing p = new Pairing("192.168.120.120:65535", key, true);
+    Pairing decoded = Pairing.decode(p.pixels(512), 512, 512);
+    assertTrue(decoded.slides);
+    assertEquals(65535, decoded.port());
+    assertEquals(CareLink.PORT, new Pairing("10.0.0.1", key).port());
+    for (String port : new String[] {"65536", "0", "x", "22:44", ""})
+      assertNull(Pairing.parse(new Pairing("10.0.0.1:" + port, key).payload()));
+  }
+
+  @Test
+  public void brokenRadioFailsClosed() throws Exception {
+    java.util.concurrent.BlockingQueue<String> q = new java.util.concurrent.LinkedBlockingQueue<>();
+    CareLink l = new CareLink(false, CareLink.token(), (t, m) -> q.add(t));
+    l.transport =
+        new CareLink.Transport() {
+          public void open() throws java.io.IOException {
+            throw new java.io.IOException();
+          }
+
+          public java.io.InputStream input() {
+            return null;
+          }
+
+          public java.io.OutputStream output() {
+            return null;
+          }
+
+          public void close() {}
+        };
+    l.start("");
+    assertEquals("lost", q.poll(3, java.util.concurrent.TimeUnit.SECONDS));
+    assertTrue(l.closed);
+    assertFalse(l.request("do not send"));
+  }
+
+  @Test
+  public void encryptedTransportAdapter() throws Exception {
+    class StreamPeer implements CareLink.Transport {
+      java.net.Socket socket;
+
+      StreamPeer(java.net.Socket socket) {
+        this.socket = socket;
+      }
+
+      public void open() {}
+
+      public java.io.InputStream input() throws java.io.IOException {
+        return socket.getInputStream();
+      }
+
+      public java.io.OutputStream output() throws java.io.IOException {
+        return socket.getOutputStream();
+      }
+
+      public void close() throws java.io.IOException {
+        socket.close();
+      }
+    }
+    java.util.concurrent.BlockingQueue<String> events =
+        new java.util.concurrent.LinkedBlockingQueue<>();
+    String key = CareLink.token();
+    try (java.net.ServerSocket server =
+            new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress());
+        CareLink host = new CareLink(true, key, (t, m) -> events.add(t));
+        CareLink sender = new CareLink(false, key, (t, m) -> events.add(t))) {
+      sender.transport =
+          new StreamPeer(new java.net.Socket(server.getInetAddress(), server.getLocalPort()));
+      host.transport = new StreamPeer(server.accept());
+      host.start("");
+      sender.start("");
+      for (int i = 0; i < 2; i++)
+        assertEquals("ready", events.poll(4, java.util.concurrent.TimeUnit.SECONDS));
+      assertTrue(sender.request("Test message"));
+      Set<String> received = new HashSet<>();
+      for (int i = 0; i < 2; i++)
+        received.add(events.poll(4, java.util.concurrent.TimeUnit.SECONDS));
+      assertTrue(received.contains("request") && received.contains("delivered"));
+      assertTrue(host.reply(2));
+      assertEquals("ack", events.poll(4, java.util.concurrent.TimeUnit.SECONDS));
+      assertEquals("seen", events.poll(4, java.util.concurrent.TimeUnit.SECONDS));
+    }
+  }
 }
