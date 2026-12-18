@@ -2,11 +2,17 @@
 
 **One comfortable movement can select a phrase.** TapVoice is a native Android prototype for people who can move against a nearby rigid surface and find precise touchscreen targeting difficult. Use a favourite phrase, follow spoken or visual choices, or teach a rhythm. Touch remains available throughout everyday use.
 
-## TapVoice 2.1 RC3
+## TapVoice 2.1 RC4
 
-[Download the signed ARM64 APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.3/TapVoice.apk) · [Two-phone setup, demo and test sheet](docs/Independent-2.1.md)
+[Download the signed ARM64 APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.4/TapVoice.apk) · [Two-phone setup, demo and test sheet](docs/Independent-2.1.md)
 
 Choose **Settings → Mode → Start a conversation**. Once listening, move once to open a spoken menu, or teach a shortcut for a topic, word or board phrase. Choose after the tone. Nothing goes to Care until you confirm the preview. Built-in choices work without Qwen. Update both phones to 2.1 for Care.
+
+### Build a sentence with a saved rhythm
+
+In **Start a conversation**, a board phrase opens a draft. Try **I need a break → Add a detail → Short**. For a different meaning, go to **Speak → Listening tools** while listening in the foreground. Choose **I need a break · Change shortcut → Word · Water**. This moves the saved rhythm without changing the phrase board or replacing an existing assignment. Use **My rhythms** for direct phrase shortcuts.
+
+Use the rhythm only to begin. After each spoken choice, tap once after the tone to select it. Wait through the preview and tap once more to confirm. **Withdraw message** is available after sending. Once withdrawal is confirmed, the phone announces it and returns to quiet standby.
 
 ### Hear the highlighted phrase and stop with four taps
 

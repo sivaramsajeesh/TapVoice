@@ -1100,4 +1100,72 @@ public class UiTest {
     assertEquals(before, voice.lines.size());
     assertFalse(a.care.waiting);
   }
+
+  @Test
+  public void breakShortcutBuildsDraftBeforePreview() {
+    MainActivity a = independent();
+    Talk t = a.talk;
+    t.start(3);
+    assertEquals("", t.pending);
+    move(t, "Add a detail");
+    assertFalse(t.labels.contains("Cold"));
+    move(t, "Short");
+    move(t, "I need a short break.");
+    assertEquals("I need a short break.", t.pending);
+    assertFalse(a.care.waiting);
+    assertTrue(t.history.isEmpty());
+  }
+
+  @Test
+  public void reassignLearnedPairToWater() {
+    MainActivity a = independent();
+    a.prefs.edit().putString(a.rhythmKey(3), "340").apply();
+    assertTrue(a.reassignShortcut(3, 20));
+    assertFalse(a.prefs.contains(a.rhythmKey(3)));
+    assertEquals("340", a.prefs.getString(a.rhythmKey(20), ""));
+    assertFalse(a.reassignShortcut(3, 20));
+    Talk t = a.session();
+    t.idle(a.rhythm, 1000);
+    t.idle(a.rhythm, 1340);
+    t.group(a.rhythm);
+    assertEquals(20, t.base);
+    move(t, "Add a detail");
+    move(t, "Cold");
+    assertTrue(t.labels.contains("Please bring me cold water."));
+    assertEquals("", t.pending);
+    assertFalse(a.care.waiting);
+  }
+
+  @Test
+  public void withdrawnMessageDoesNotOpenTopicsOrFollowUp() {
+    MainActivity a = independent();
+    VoiceProbe v = probe(a);
+    Talk t = a.talk;
+    t.start(20);
+    Runnable stale = v.completion;
+    t.waitingReply = a.care.waiting = a.care.withdrawing = true;
+    t.withdraw();
+    assertTrue(t.labels.isEmpty());
+    assertTrue(t.event("delivered", ""));
+    assertTrue(t.labels.isEmpty());
+    t.event("cancelled", "");
+    stale.run();
+    assertEquals("Message withdrawn", v.lines.get(v.lines.size() - 1));
+    v.finish();
+    assertFalse(t.active);
+    assertFalse(t.follow);
+    assertFalse(t.event("ack", CareLink.REPLIES[0]));
+    assertFalse(v.lines.contains("Thank you"));
+  }
+
+  @Test
+  public void lossIsNotAReply() {
+    MainActivity a = independent();
+    Talk t = a.talk;
+    t.start(20);
+    t.waitingReply = true;
+    assertTrue(t.event("lost", ""));
+    assertFalse(t.active);
+    assertFalse(t.needsFollow);
+  }
 }

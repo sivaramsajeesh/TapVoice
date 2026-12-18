@@ -121,9 +121,14 @@ final class Talk {
     expires = 0;
     if (id < 0) home();
     else if (id < 6) {
-      home();
-      base = id;
-      preview(board[id]);
+      String phrase = board[id].trim();
+      if (phrase.equalsIgnoreCase(MainActivity.NEEDS[l][1])) concept(20);
+      else if (phrase.equalsIgnoreCase(MainActivity.NEEDS[l][3])) concept(30);
+      else {
+        base = id;
+        bits.add(phrase);
+        generate(false);
+      }
     } else if (id < 20) topic(id - 6);
     else concept(id);
   }
@@ -278,7 +283,7 @@ final class Talk {
     notices.clear();
     clearDraft();
     last = reply = "";
-    waitingReply = needsFollow = false;
+    terminal = waitingReply = needsFollow = false;
   }
 
   void leave(boolean keep) {
@@ -388,6 +393,7 @@ final class Talk {
     if (quiet && current != null) current.append("\nOffline voice unavailable · Touch only");
   }
 
+  boolean terminal;
   String speakingNotice;
 
   void announce() {
@@ -400,6 +406,7 @@ final class Talk {
         () -> {
           speakingNotice = null;
           if (!notices.isEmpty()) announce();
+          else if (terminal) leave(false);
           else if (needsFollow) {
             needsFollow = false;
             followup();
@@ -589,7 +596,24 @@ final class Talk {
   void withdraw() {
     if (ui != null) ui.care.withdraw();
     else if (link() != null && link().withdraw()) bg.withdrawing = true;
-    home();
+    if (!(ui != null ? ui.care.withdrawing : bg.withdrawing)) {
+      read();
+      return;
+    }
+    waitingReply = true;
+    needsFollow = false;
+    notices.clear();
+    menu(
+        new String[] {
+              "Withdrawing message…",
+              "संदेश वापस ले रहे हैं",
+              "സന്ദേശം പിൻവലിക്കുന്നു",
+              "செய்தி திரும்பப் பெறப்படுகிறது"
+            }
+            [l]);
+    last = source = "";
+    draw();
+    if (current != null) current.setText(title);
   }
 
   void home() {
@@ -631,6 +655,27 @@ final class Talk {
     generate(false);
   }
 
+  boolean boardDraft() {
+    return base >= 0 && base < 6 && !bits.isEmpty();
+  }
+
+  boolean breakDraft() {
+    return boardDraft() && bits.get(0).equalsIgnoreCase(MainActivity.DEFAULTS[l][3]);
+  }
+
+  String shortBreak() {
+    return new String[] {"Short", "छोटा", "ചെറിയ", "சிறிய"}[l];
+  }
+
+  String boardSuggestion() {
+    if (l != 0 || !breakDraft()) return exact(bits);
+    StringBuilder b =
+        new StringBuilder(bits.contains("Short") ? "I need a short break" : "I need a break");
+    for (String part : bits.subList(1, bits.size()))
+      if (!part.equals("Short")) b.append(" ").append(part.toLowerCase(Locale.ROOT));
+    return b.append(".").toString();
+  }
+
   void details() {
     menu(t(DETAIL) + " · " + exact(bits));
     int[] order =
@@ -641,8 +686,17 @@ final class Talk {
                 : topic == 3 ? new int[] {10, 5, 4} : new int[] {0, 1, 2, 3, 4};
     String[] list = DETAILS[l].split("[|]");
     Set<String> all = new LinkedHashSet<>();
-    for (int i : order) all.add(list[i]);
-    Collections.addAll(all, list);
+    if (boardDraft()) {
+      if (breakDraft()) all.add(shortBreak());
+      if (!bits.contains(list[4]) && !bits.contains(list[5])) {
+        all.add(list[5]);
+        all.add(list[4]);
+      }
+      all.add(list[18]);
+    } else {
+      for (int i : order) all.add(list[i]);
+      Collections.addAll(all, list);
+    }
     for (String x : all)
       if (!bits.contains(x))
         add(
@@ -777,8 +831,10 @@ final class Talk {
       return;
     }
     List<String> candidates = new ArrayList<>(ai);
-    if (candidates.isEmpty() && !Drafts.sensitive(exact(bits)))
-      candidates.addAll(templates(l, bits));
+    if (candidates.isEmpty() && !Drafts.sensitive(exact(bits))) {
+      if (boardDraft()) candidates.add(boardSuggestion());
+      else candidates.addAll(templates(l, bits));
+    }
     if (prefs.getBoolean("learnChoices", false) && base >= 20 && bits.size() == 1)
       candidates.sort((x, y) -> Integer.compare(score(templateId(y)), score(templateId(x))));
     if (!candidates.isEmpty()) Collections.rotate(candidates, -variation);
@@ -990,6 +1046,8 @@ final class Talk {
     }
     waitingReply = send;
     if (send) {
+      title = t(SENT);
+      notices.add(t(SENT));
       add(WITHDRAW, this::withdraw);
       add(FINISH, () -> leave(false));
       add(STOP, this::stop);
@@ -1023,6 +1081,10 @@ final class Talk {
     }
     switch (type) {
       case "delivered":
+        if (ui != null ? ui.care.withdrawing : bg.withdrawing) return true;
+        title = t(DELIVERED);
+        if (ui != null) draw();
+        notices.remove(t(SENT));
         notices.add(t(DELIVERED));
         last = t(DELIVERED);
         break;
@@ -1035,11 +1097,18 @@ final class Talk {
         reply = t(CARE) + " " + msg;
         break;
       case "lost":
-        reply = t(LOST);
-        break;
       case "cancelled":
-        reply = t(WITHDRAWN);
-        break;
+        waitingReply = needsFollow = false;
+        terminal = true;
+        notices.clear();
+        clearDraft();
+        last = reply = "";
+        menu(t(type.equals("lost") ? LOST : WITHDRAWN));
+        notices.add(title);
+        draw();
+        if (bg != null && !voice().ready) needsRead = true;
+        else announce();
+        return true;
       default:
         return false;
     }

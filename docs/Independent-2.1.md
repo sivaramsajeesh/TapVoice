@@ -1,13 +1,13 @@
-# TapVoice 2.1 RC3 • Two-phone field test
+# TapVoice 2.1 RC4 • Two-phone field test
 
 Use test names and everyday requests. Keep an independent way to communicate available. This is an experimental communication aid. Never rely on it for emergencies, medical decisions or guaranteed delivery.
 
 ## Before disconnecting the internet
 
-1. Install [the same APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.3/TapVoice.apk) on both ARM64 Android phones. Install over the old version to preserve app data. On the patient phone, verify a known phrase, profile and old rhythm first. The new Care protocol requires both phones to update.
+1. Install [the same APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.4/TapVoice.apk) on both ARM64 Android phones. Install over the old version to preserve app data. On the patient phone, verify a known phrase, profile and old rhythm first. The new Care protocol requires both phones to update.
 2. Install an offline Android voice for the chosen language and English for spelling. Check media volume. Under **Settings → Offline conversation → Model options**, verify Qwen3-0.6B is ready if you want AI. Existing model files are reused. Test without the model on a second installation before downloading it there.
 3. Choose **Settings → Mode → Start a conversation**. Start with English, 2.6 seconds per choice and 8 seconds to confirm. Enable the four-tap mic switch. Add a familiar name in **My words**. Keep Quick Send off for this test. Independent drafts always require confirmation.
-4. Calibrate on a rigid surface. Leave the phone in place. The mic switch needs a profile with distinct vibrations. If you see Mic only, record that and check placement. In **Speak → Listening tools → Teach a rhythm**, choose **Word · Water**, then **2 taps**. Give three examples, waiting for Ready each time. If another two-tap shortcut already exists, remove it or use a different tap count. Train **Topic · Comfort** with three taps. Four rapid taps are reserved when the switch is enabled.
+4. Calibrate on a rigid surface. Leave the phone in place. The mic switch needs a profile with distinct vibrations. If you see Mic only, record that and check placement. In **Speak → Listening tools → Teach a rhythm**, choose **Word · Water**, then **2 taps**. Give three examples, waiting for Ready each time. If two taps already mean I need a break, use **Listening tools → I need a break · Change shortcut → Word · Water** instead of training again. Choose 4 seconds per phrase for a slower scan. Train **Topic · Comfort** with three taps. Four rapid taps are reserved when the switch is enabled.
 5. Pair the phones in Android Bluetooth settings. Disable Wi-Fi and mobile data, leave Bluetooth on. On the caregiver phone choose **Care → Bluetooth · paired devices → Receive on this phone**. On the patient phone choose **Care → Bluetooth · paired devices**, select the caregiver device and enter the five digits shown by the receiver. Confirm both sides are connected. Keep the receiver visible for the demo. Return to Speak with the patient mic off.
 
 ## Demo without touching the patient phone
@@ -39,7 +39,7 @@ With a motion-capable surface and the four-tap switch enabled, switch to Visual 
 | Wait through two complete menu cycles | Silent standby. Move within 60 seconds to resume. After 60 seconds expect a fresh menu. |
 | Choose Water, Warm, Later, Undo last word, Start again | Draft changes, then clears. Nothing is sent. |
 | Disconnect before confirming, then reconnect | Local-only announcement. No replay. |
-| Choose Withdraw message before a reply | Receiver clears the request. A previously opened reply cannot answer a later request. |
+| Choose Withdraw message before a reply | Receiver clears the request. The sender announces withdrawal and returns to quiet standby without scanning topics or Thank you. A previously opened reply cannot answer a later request. |
 | Skip generation, test no model, then try a slow model | Built-in options remain usable. No late replacement of a running scan. The eight-second budget starts after the preparation prompt. |
 | Try speech, a clap, music, a chair bump, a nearby tap and the phone’s own speech | Record any activation, wrong selection or send separately. Stop testing immediately if an unintended send occurs. |
 | Choose Hindi, Malayalam and Tamil with matching offline voices | Verify spoken topics, detail labels, literal words and confirmation. Report any mispronunciation or missing voice. |

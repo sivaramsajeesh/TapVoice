@@ -884,7 +884,8 @@ public final class MainActivity extends Activity implements Capture.Sink {
               if (!speaking && rhythm.learning < 0 && !cueBusy) session().start(-1);
             });
         for (int id : Lex.ids(prefs, language))
-          if (prefs.contains(rhythmKey(id)))
+          if (prefs.contains(rhythmKey(id))) {
+            option(tools, shortcutLabel(id) + " · Change shortcut", () -> changeShortcut(id));
             option(
                 tools,
                 shortcutLabel(id) + " · Remove shortcut",
@@ -893,6 +894,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
                   discardTalk();
                   show(0);
                 });
+          }
       }
       option(tools, "Teach a rhythm", this::teach);
       option(
@@ -959,7 +961,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
             + new String[] {
                   spokenScan()
                       ? "Listen to the highlighted phrase. Move once after the tone, then again"
-                            + " after the preview."
+                          + " after the preview."
                       : "Move when a phrase lights up. Move again to confirm.",
                   "Use two or three taps. Repeat the group to confirm.",
                   "Listen to an option. Move after the voice finishes, then confirm after the"
@@ -1976,7 +1978,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
             + value(model.background)
             + ","
             + value(model.tapMedian)
-            + ",2.1-rc3,"
+            + ",2.1-rc4,"
             + MOVES[movement]
             + ","
             + model.positives
@@ -2167,7 +2169,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   void settings() {
     text(body, "Settings", 26, INK, true, 10);
-    info(body, "TapVoice 2.1 RC3   ·   Listening pauses here.");
+    info(body, "TapVoice 2.1 RC4   ·   Listening pauses here.");
     chat.settings();
     LinearLayout general = panel(WHITE);
     text(general, "Communication", 18, INK, true, 0);
@@ -2750,6 +2752,50 @@ public final class MainActivity extends Activity implements Capture.Sink {
     double[][] b = new double[6][];
     for (int i = 0; i < 6; i++) b[i] = Rhythm.decode(prefs.getString(rhythmKey(i), ""));
     return b;
+  }
+
+  boolean reassignShortcut(int from, int to) {
+    if (mode != 5 || !Lex.ids(prefs, language).contains(to) || prefs.contains(rhythmKey(to)))
+      return false;
+    String saved = prefs.getString(rhythmKey(from), "");
+    if (Rhythm.decode(saved).length == 0) return false;
+    prefs.edit().remove(rhythmKey(from)).putString(rhythmKey(to), saved).apply();
+    discardTalk();
+    rhythm.reset();
+    show(0);
+    return true;
+  }
+
+  void changeShortcut(int from) {
+    if (background || speaking || rhythm.learning >= 0 || mic == null || phase != LISTEN) {
+      toast("Use a foreground listening gap");
+      return;
+    }
+    java.util.List<Integer> choices = new java.util.ArrayList<>(Lex.ids(prefs, language));
+    choices.removeIf(i -> prefs.contains(rhythmKey(i)));
+    if (choices.isEmpty()) {
+      toast("Every shortcut is assigned");
+      return;
+    }
+    String[] opts = new String[choices.size()];
+    for (int i = 0; i < opts.length; i++) {
+      int id = choices.get(i);
+      opts[i] = (id < 6 ? "Phrase · " : id < 20 ? "Topic · " : "Word · ") + shortcutLabel(id);
+    }
+    choosingRhythm = true;
+    rhythm.reset();
+    mic.ignoreBefore = Long.MAX_VALUE;
+    new AlertDialog.Builder(this)
+        .setTitle("Move rhythm from " + shortcutLabel(from))
+        .setItems(
+            opts,
+            (d, i) -> {
+              if (mic != null && reassignShortcut(from, choices.get(i)))
+                toast("Shortcut changed to " + shortcutLabel(choices.get(i)));
+            })
+        .setNegativeButton("Cancel", null)
+        .setOnDismissListener(d -> finishPicker())
+        .show();
   }
 
   void teach() {
