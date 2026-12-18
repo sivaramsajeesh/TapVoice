@@ -462,8 +462,7 @@ final class Care {
                     new AlertDialog.Builder(a)
                         .setTitle("Connect to " + peers.get(n - 1).getName() + "?")
                         .setMessage(
-                            "Use TapVoice 2.1 on both phones. Sent phrases will be"
-                                + " shared.")
+                            "Use TapVoice 2.1 on both phones. Sent phrases will be" + " shared.")
                         .setView(key)
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Connect", null)

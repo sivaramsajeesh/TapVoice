@@ -863,4 +863,132 @@ public class UiTest {
     assertFalse(a.prefs.contains(a.rhythmKey(7)));
     assertTrue(a.feedback.contains("rapid"));
   }
+
+  static final class VoiceProbe extends Speech {
+    java.util.List<String> lines = new java.util.ArrayList<>();
+    Runnable completion;
+    String language;
+
+    VoiceProbe(MainActivity a) {
+      super(a, () -> {});
+      ready = true;
+    }
+
+    @Override
+    boolean say(String text, String code, Runnable done, Runnable fail) {
+      lines.add(text);
+      language = code;
+      completion = done;
+      return true;
+    }
+
+    void finish() {
+      Runnable callback = completion;
+      completion = null;
+      callback.run();
+    }
+  }
+
+  VoiceProbe probe(MainActivity a) {
+    a.speech.close();
+    VoiceProbe voice = new VoiceProbe(a);
+    a.speech = voice;
+    return voice;
+  }
+
+  @Test
+  public void questionBeforeChoicesThenTapOnlyConfirmation() {
+    MainActivity a = independent();
+    VoiceProbe voice = probe(a);
+    a.care.event("question", "Would you like tea or coffee?");
+    Talk t = a.talk;
+    assertTrue(t.active);
+    assertEquals("Your caregiver asks. Would you like tea or coffee?", voice.lines.get(0));
+    t.tap(a.now());
+    assertTrue(t.pending.isEmpty());
+    voice.finish();
+    assertEquals("tea, please", voice.lines.get(1));
+    voice.finish();
+    t.tap(t.open);
+    assertEquals("tea, please", t.pending);
+    assertTrue(t.history.isEmpty());
+    voice.finish();
+    t.tap(t.open);
+    assertEquals("tea, please", t.history.get(0));
+    assertTrue(a.chat.question.isEmpty());
+  }
+
+  @Test
+  public void replaceQuestionAndRespectPrivacy() {
+    MainActivity a = independent();
+    VoiceProbe voice = probe(a);
+    a.prefs.edit().putBoolean("autoReadQuestion", false).apply();
+    a.chat.receive("Would you like tea?");
+    assertTrue(voice.lines.isEmpty());
+    a.prefs.edit().putBoolean("autoReadQuestion", true).apply();
+    a.cueBusy = true;
+    a.chat.pump();
+    assertTrue(voice.lines.isEmpty());
+    a.cueBusy = false;
+    a.chat.pump();
+    voice.finish();
+    voice.finish();
+    Talk old = a.talk;
+    old.tap(old.open);
+    Runnable stale = voice.completion;
+    a.chat.receive("Do you need a pillow?");
+    stale.run();
+    assertFalse(old.active);
+    assertTrue(old.pending.isEmpty());
+    assertTrue(a.talk.title.contains("pillow"));
+    assertTrue(a.talk.history.isEmpty());
+    voice.finish();
+    voice.finish();
+    move(a.talk, "Hear the question again");
+    assertTrue(voice.lines.get(voice.lines.size() - 1).contains("pillow"));
+    a.chat.disconnect();
+    assertFalse(a.talking());
+  }
+
+  @Test
+  public void lockedQuestionsAndHandoff() {
+    MainActivity a = independent();
+    a.setMode(2);
+    a.show(0);
+    ListeningService service = Robolectric.buildService(ListeningService.class).create().get();
+    ScreenSession bg = new ScreenSession(service);
+    bg.take(a);
+    bg.speech.close();
+    VoiceProbe voice = new VoiceProbe(a);
+    bg.speech = voice;
+    bg.event("question", "Would you like tea or coffee?");
+    bg.run();
+    assertTrue(bg.talk.active);
+    assertTrue(voice.lines.get(0).contains("tea or coffee"));
+    VoiceProbe front = probe(a);
+    bg.restore(a);
+    a.talk.tick();
+    assertTrue(front.lines.get(0).contains("tea or coffee"));
+    front.finish();
+    front.finish();
+    assertFalse(a.chat.unread);
+    assertEquals("tea, please", a.talk.labels.get(0));
+    a.talk.tap(a.talk.open);
+    assertEquals("tea, please", a.talk.pending);
+  }
+
+  @Test
+  public void questionWhileMicOffWaitsForListening() {
+    MainActivity a = independent();
+    VoiceProbe voice = probe(a);
+    a.stopListening();
+    a.show(0);
+    a.chat.receive("Are you ready?");
+    assertTrue(voice.lines.isEmpty());
+    a.mic = new Capture(a, a, false);
+    a.listen();
+    a.show(0);
+    a.chat.pump();
+    assertEquals("Your caregiver asks. Are you ready?", voice.lines.get(0));
+  }
 }

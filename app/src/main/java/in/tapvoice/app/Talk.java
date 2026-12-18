@@ -128,7 +128,121 @@ final class Talk {
     else concept(id);
   }
 
+  // Only the current question may own a draft. A replacement invalidates all older callbacks.
+  String inbound = "";
+  boolean intro, repeatOnAttach, questionVoiceMissing;
+
+  void revokeQuestion() {
+    if (inbound.isEmpty()) return;
+    inbound = "";
+    intro = repeatOnAttach = questionVoiceMissing = false;
+    leave(false);
+  }
+
+  boolean offerQuestion(String q) {
+    if (q.isEmpty()
+        || closing
+        || busy
+        || waitingReply
+        || active && (!follow || thinking || !pending.isEmpty() || needsFollow)
+        || !notices.isEmpty()) return false;
+    if (ui != null) {
+      ui.tapSwitch.stop();
+      ui.rhythm.reset();
+      ui.choice.clear(now());
+      ui.cueIndex = -1;
+    } else {
+      bg.group.times.clear();
+      bg.choice.clear(now());
+      bg.index = -1;
+    }
+    clearDraft();
+    expires = 0;
+    active = true;
+    inbound = q;
+    tone(1);
+    speakQuestion();
+    return true;
+  }
+
+  String questionTitle() {
+    int language = 0;
+    for (int i = 1; i < 4; i++) if (Drafts.script(inbound, i)) language = i;
+    return new String[] {
+              "Your caregiver asks. ",
+              "देखभालकर्ता पूछते हैं। ",
+              "പരിചാരകൻ ചോദിക്കുന്നു. ",
+              "பராமரிப்பாளர் கேட்கிறார். "
+            }
+            [language]
+        + inbound;
+  }
+
+  void speakQuestion() {
+    menu(questionTitle());
+    intro = true;
+    questionVoiceMissing = false;
+    draw();
+    say(
+        title,
+        () -> {
+          intro = false;
+          questionVoiceMissing = quiet;
+          if (quiet || !engine.ready() || Drafts.sensitive(inbound)) {
+            answers("");
+            return;
+          }
+          thinking = true;
+          draw();
+          say(
+              t(WAIT),
+              () -> {
+                limit = now() + 8000;
+                arm(8000);
+                int stamp = serial;
+                engine.request(
+                    Drafts.REPLY + Drafts.NAMES[l] + ".",
+                    Drafts.input("Question: " + inbound),
+                    l == 0 ? 52 : 96,
+                    raw -> {
+                      if (stamp != serial || !active || !thinking || inbound.isEmpty()) return;
+                      thinking = false;
+                      answers(now() >= limit ? "" : raw);
+                    });
+              });
+        });
+  }
+
+  void answers(String raw) {
+    menu(questionTitle());
+    List<String> ai = Drafts.parse(raw, inbound, l);
+    source =
+        questionVoiceMissing
+            ? "Question voice unavailable · Install an offline voice or use touch"
+            : ai.isEmpty() ? "Built-in · Offline" : "Qwen + built-in · On device";
+    Set<String> choices = new LinkedHashSet<>(ai);
+    choices.addAll(Drafts.fallback(inbound, l));
+    choices.add(Drafts.AGAIN[l]);
+    for (String v : choices) offer(v);
+    add(
+        new String[] {
+              "Hear the question again",
+              "सवाल दोबारा सुनें",
+              "ചോദ്യം വീണ്ടും കേൾക്കുക",
+              "கேள்வியை மீண்டும் கேளுங்கள்"
+            }
+            [l],
+        this::speakQuestion);
+    add(OTHER, this::home);
+    add(FINISH, () -> leave(false));
+    add(STOP, this::stop);
+    draw();
+    read();
+  }
+
   void clearDraft() {
+    inbound = "";
+    intro = repeatOnAttach = questionVoiceMissing = false;
     bits.clear();
     typed = "";
     topic = base = -1;
@@ -196,6 +310,7 @@ final class Talk {
 
   void transfer(MainActivity a, ScreenSession b) {
     boolean wasThinking = thinking;
+    boolean replay = !inbound.isEmpty() && (intro || wasThinking || repeatOnAttach);
     boolean wasCompleting = completing;
     boolean wasPreview = !pending.isEmpty();
     if (busy && speakingNotice != null) notices.addFirst(speakingNotice);
@@ -208,6 +323,12 @@ final class Talk {
       if (closing) {
         if (ui != null) ui.stopListening();
         else bg.service.finishSession();
+        return;
+      }
+      if (replay) {
+        repeatOnAttach = true;
+        needsRead = true;
+        draw();
         return;
       }
       if (wasThinking && wasCompleting) {
@@ -249,6 +370,8 @@ final class Talk {
           after.run();
         };
     String code = l != 0 && Drafts.script(text, 0) && !Drafts.script(text, l) ? "en" : lang;
+    if (intro)
+      for (int i = 1; i < 4; i++) if (Drafts.script(inbound, i)) code = MainActivity.CODES[i];
     if (ui != null && !ui.voice || voice() == null || !voice().say(text, code, after, failed))
       failed.run();
   }
@@ -312,6 +435,11 @@ final class Talk {
     }
     if (busy || closing || (bg != null || needsRead) && !voice().ready) return;
     if (needsRead) {
+      if (repeatOnAttach) {
+        repeatOnAttach = false;
+        speakQuestion();
+        return;
+      }
       read();
       return;
     }
@@ -336,7 +464,7 @@ final class Talk {
   }
 
   void tap(long time) {
-    if (!active || busy || quiet || time < open || time > end) return;
+    if (!active || busy || quiet || questionVoiceMissing || time < open || time > end) return;
     if (thinking) fallback();
     else if (!pending.isEmpty()) confirm();
     else select(index);
@@ -607,6 +735,11 @@ final class Talk {
 
   void fallback() {
     if (!thinking) return;
+    if (!inbound.isEmpty()) {
+      interrupt();
+      answers("");
+      return;
+    }
     if (completing) {
       interrupt();
       spell();
@@ -810,6 +943,18 @@ final class Talk {
   void confirm() {
     if (pending.isEmpty() || busy || !active) return;
     String msg = pending;
+    if (!inbound.isEmpty()) {
+      if (ui != null) {
+        ui.chat.question = "";
+        ui.chat.unread = false;
+        if (ui.chat.entry != null) ui.chat.entry.setText(ui.chat.label());
+      } else {
+        bg.question = "";
+        bg.unread = false;
+      }
+      inbound = "";
+      questionVoiceMissing = false;
+    }
     CareLink target = destination;
     interrupt();
     history.add(msg);

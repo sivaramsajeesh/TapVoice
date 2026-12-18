@@ -42,21 +42,40 @@ final class Conversation {
       a.show(0);
       a.toast("New question · Previous draft closed");
     }
-    if (!a.talking()
-        && a.resumed
-        && a.page == 0
-        && a.phase == LISTEN
-        && !a.background
-        && !a.control.active
-        && !a.story
-        && a.rhythm.learning < 0
-        && !a.speaking
-        && !a.cueBusy
-        && a.choice.pending < 0
-        && a.prefs.getBoolean("autoReadQuestion", false)) open();
+    unread = true;
+    if (a.talk != null) a.talk.revokeQuestion();
+    pump();
+  }
+
+  boolean unread;
+
+  void pump() {
+    if (!unread
+        || question.isEmpty()
+        || !a.resumed
+        || a.page != 0
+        || a.phase != LISTEN
+        || a.mic == null
+        || !a.voice
+        || !a.speech.ready
+        || active
+        || a.control.active
+        || a.story
+        || a.choosingRhythm
+        || a.rhythm.learning >= 0
+        || a.speaking
+        || a.cueBusy
+        || a.choice.pending >= 0
+        || a.choice.count > 0
+        || a.care.waiting
+        || !a.care.announcement.isEmpty()
+        || !a.prefs.getBoolean("autoReadQuestion", true)) return;
+    if (a.session().offerQuestion(question)) unread = false;
   }
 
   void disconnect() {
+    unread = false;
+    if (a.talk != null) a.talk.revokeQuestion();
     practice = false;
     question = "";
     stopVoice();
@@ -84,7 +103,10 @@ final class Conversation {
     a.care.banner = null;
     a.care.withdrawButton = null;
     if (question.isEmpty()) menu();
-    else answer();
+    else {
+      unread = false;
+      answer();
+    }
   }
 
   void stopRead() {
@@ -431,7 +453,7 @@ final class Conversation {
     if (a.phase == LISTEN
         && a.mic != null
         && a.voice
-        && (a.mode == 2 || a.prefs.getBoolean("autoReadQuestion", false))) startScan();
+        && (a.mode == 2 || a.prefs.getBoolean("autoReadQuestion", true))) startScan();
   }
 
   List<Button> rows = new ArrayList<>();
@@ -661,7 +683,11 @@ final class Conversation {
               .show();
         });
     toggle("learnChoices", "Rank phrases by use & time");
-    toggle("autoReadQuestion", "Open & read questions while listening");
+    toggle("autoReadQuestion", "Read caregiver questions aloud");
+    a.info(
+        setup,
+        "On by default during listening, including an active screen-off session. People nearby can"
+            + " hear questions. Move after a reply tone to preview, then again to confirm.");
     a.option(
         setup,
         "Forget phrase counts and topic ranking",
@@ -676,7 +702,7 @@ final class Conversation {
   }
 
   void toggle(String k, String title) {
-    boolean on = a.prefs.getBoolean(k, false);
+    boolean on = a.prefs.getBoolean(k, k.equals("autoReadQuestion"));
     a.option(
         setup,
         title + (on ? " · On" : " · Off"),

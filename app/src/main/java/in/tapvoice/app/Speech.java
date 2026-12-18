@@ -5,7 +5,7 @@ import android.os.*;
 import android.speech.tts.*;
 import java.util.*;
 
-final class Speech {
+class Speech {
   TextToSpeech tts;
   boolean ready;
   int serial;

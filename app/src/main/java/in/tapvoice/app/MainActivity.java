@@ -1516,6 +1516,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
               failure("Motion signal lost. Check placement or select microphone only.");
           }
           if (page == 2) chat.refresh();
+          chat.pump();
           if (talk != null) talk.tick();
           if (chat.active) chat.tick();
           else if (!talking() && page == 0) {
@@ -1955,7 +1956,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
             + value(model.background)
             + ","
             + value(model.tapMedian)
-            + ",2.1,"
+            + ",2.1-rc2,"
             + MOVES[movement]
             + ","
             + model.positives
@@ -2146,7 +2147,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   void settings() {
     text(body, "Settings", 26, INK, true, 10);
-    info(body, "TapVoice 2.1 RC1   ·   Listening pauses here.");
+    info(body, "TapVoice 2.1 RC2   ·   Listening pauses here.");
     chat.settings();
     LinearLayout general = panel(WHITE);
     text(general, "Communication", 18, INK, true, 0);

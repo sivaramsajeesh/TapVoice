@@ -2,11 +2,17 @@
 
 **One comfortable movement can select a phrase.** TapVoice is a native Android prototype for people who can move against a nearby rigid surface and find precise touchscreen targeting difficult. Use a favourite phrase, follow spoken or visual choices, or teach a rhythm. Touch remains available throughout everyday use.
 
-## TapVoice 2.1 RC1
+## TapVoice 2.1 RC2
 
-[Download the signed ARM64 APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.1/TapVoice.apk) · [Two-phone setup, demo and test sheet](docs/Independent-2.1.md)
+[Download the signed ARM64 APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.2/TapVoice.apk) · [Two-phone setup, demo and test sheet](docs/Independent-2.1.md)
 
 Choose **Settings → Mode → Start a conversation**. Once listening, move once to open a spoken menu, or teach a shortcut for a topic, word or board phrase. Choose after the tone. Nothing goes to Care until you confirm the preview. Built-in choices work without Qwen. Update both phones to 2.1 for Care.
+
+### Answer a caregiver without touching the screen
+
+On the speaker phone, check **Settings → Offline conversation → Read caregiver questions aloud**. This defaults to On when no preference has been saved. Use **Test local voice** and install an offline voice matching the question and the reply language. Anyone within earshot can hear the question. Turn the setting off for private, manual review.
+
+With Speak listening, the caregiver chooses **Ask a question**. The speaker phone announces the question before preparing suggestions. Wait for the desired answer and the short tone. Move once to preview and once after the next tone to confirm. Wait to cancel, or choose **Hear the question again** to repeat. This works without Qwen and in an explicitly started screen-off listening session. With the mic off, the latest question waits for listening to resume. Existing drafts can be finished first. A replacement question cancels the previous question's unconfirmed reply.
 
 ## Previous release · TapVoice 2.0 RC1
 

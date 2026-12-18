@@ -15,6 +15,7 @@ final class ScreenSession implements Capture.Sink, Runnable {
   Detector.Model model;
   String[] words;
   String question = "";
+  boolean unread;
   String lang, status, incoming, outgoing, announcement = "";
   boolean fused, fast, haptic, waiting, withdrawing, delivered, busy, away;
   int pin, mode, speed, index = -1, language;
@@ -50,6 +51,8 @@ final class ScreenSession implements Capture.Sink, Runnable {
     Care c = a.care;
     link = c.link;
     question = a.chat.question;
+    unread = a.chat.unread;
+    a.chat.unread = false;
     status = c.status;
     incoming = c.incoming;
     outgoing = c.outgoing;
@@ -66,7 +69,7 @@ final class ScreenSession implements Capture.Sink, Runnable {
       mic.ignoreBefore = Capture.time() + 500;
       speech = new Speech(service, () -> {});
       busy = false;
-      if (mode == 5) {
+      {
         talk = a.session();
         a.talk = null;
         talk.transfer(null, this);
@@ -90,6 +93,8 @@ final class ScreenSession implements Capture.Sink, Runnable {
     Care c = a.care;
     c.link = link;
     a.chat.question = question;
+    a.chat.unread = unread;
+    unread = false;
     c.status = status;
     c.incoming = incoming;
     c.outgoing = outgoing;
@@ -133,6 +138,8 @@ final class ScreenSession implements Capture.Sink, Runnable {
     switch (type) {
       case "question":
         question = text;
+        unread = true;
+        if (talk != null) talk.revokeQuestion();
         status = "Question received · Open Conversation";
         break;
       case "request":
@@ -164,6 +171,8 @@ final class ScreenSession implements Capture.Sink, Runnable {
         break;
       case "lost":
         question = "";
+        unread = false;
+        if (talk != null) talk.revokeQuestion();
         status = waiting ? "Disconnected · No acknowledgement" : "Disconnected";
         link = null;
         waiting = withdrawing = delivered = false;
@@ -219,7 +228,7 @@ final class ScreenSession implements Capture.Sink, Runnable {
 
   public void sound(Detector.Sample e) {
     if (!away || busy || !model.predict(e, fused).accepted) return;
-    if (talk != null) {
+    if (talk != null && (talk.active || mode == 5)) {
       if (talk.active) talk.tap(e.time);
       else if (speech.ready) talk.idle(group, e.time);
       return;
@@ -248,8 +257,17 @@ final class ScreenSession implements Capture.Sink, Runnable {
     }
     long t = Capture.time();
     if (talk != null) {
+      if (unread
+          && !busy
+          && !waiting
+          && announcement.isEmpty()
+          && speech.ready
+          && choice.pending < 0
+          && choice.count == 0
+          && talk.prefs.getBoolean("autoReadQuestion", true)
+          && talk.offerQuestion(question)) unread = false;
       talk.tick();
-      if (!talk.active && group.due(t) && speech.ready) talk.group(group);
+      if (mode == 5 && !talk.active && group.due(t) && speech.ready) talk.group(group);
     }
     if (!busy && speech.ready && (talk == null || !talk.active)) {
       int old = choice.pending;

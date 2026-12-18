@@ -1,10 +1,10 @@
-# TapVoice 2.1 RC1 • Two-phone field test
+# TapVoice 2.1 RC2 • Two-phone field test
 
 Use test names and everyday requests. Keep an independent way to communicate available. This is an experimental communication aid. Never rely on it for emergencies, medical decisions or guaranteed delivery.
 
 ## Before disconnecting the internet
 
-1. Install [the same APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.1/TapVoice.apk) on both ARM64 Android phones. Install over the old version to preserve app data. On the patient phone, verify a known phrase, profile and old rhythm first. The new Care protocol requires both phones to update.
+1. Install [the same APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.2/TapVoice.apk) on both ARM64 Android phones. Install over the old version to preserve app data. On the patient phone, verify a known phrase, profile and old rhythm first. The new Care protocol requires both phones to update.
 2. Install an offline Android voice for the chosen language and English for spelling. Check media volume. Under **Settings → Offline conversation → Model options**, verify Qwen3-0.6B is ready if you want AI. Existing model files are reused. Test without the model on a second installation before downloading it there.
 3. Choose **Settings → Mode → Start a conversation**. Start with English, 2.6 seconds per choice and 8 seconds to confirm. Enable the four-tap mic switch. Add a familiar name in **My words**. Keep Quick Send off for this test. Independent drafts always require confirmation.
 4. Calibrate on a rigid surface. Leave the phone in place. The mic switch needs a profile with distinct vibrations. If you see Mic only, record that and check placement. In **Speak → Listening tools → Teach a rhythm**, choose **Word · Water**, then **2 taps**. Give three examples, waiting for Ready each time. If another two-tap shortcut already exists, remove it or use a different tap count. Train **Topic · Comfort** with three taps. Four rapid taps are reserved when the switch is enabled.
@@ -18,6 +18,14 @@ Use test names and everyday requests. Keep an independent way to communicate ava
 4. Choose a suitable sentence. Wait through its entire preview. Check the caregiver phone is still empty. Move once after the confirmation tone. Expect speech, delivery status and a separate caregiver reply. Record elapsed time from the first Water tap to confirmation.
 5. On the caregiver phone choose **Write or dictate reply**, enter “I will bring it after lunch” or use Dictate offline where Android supports it, review and send. Expect attribution on the patient phone. Select **Thank you**, confirm it and acknowledge it on the caregiver phone. Select **Finish** to return to silent standby. Tap four times to stop the microphone.
 6. Repeat with **Ask something**, then **Spell something**. Choose the U through Z group, W, the A through E group and A. Choose Water from local completions, then Use spelling. With Qwen installed, try Suggest words after two letters and wait for the choices or skip after the tone. Check Delete and Space. English spelling is limited to 24 characters per entry.
+
+## Caregiver-initiated exchange
+
+1. On the speaker phone check **Read caregiver questions aloud** under Offline conversation. Enable speech, test the offline voice and leave Speak listening. Wait until no request is outstanding.
+2. On the receiver choose **Ask a question** and send “Would you like tea or coffee?” Listen for the entire question on the speaker phone before any answer. To try the built-in choices, move after the preparation tone to skip Qwen if installed.
+3. Wait for “coffee, please” and its tone. Move once. Let the confirmation time out and check that the receiver got nothing. Try again and confirm after the preview tone. Check that exactly one answer arrives.
+4. Repeat using **Hear the question again**. Then start a screen-off session, lock the phone and send another question. Try replacing a question while a preview is open. The earlier preview must not send.
+5. With the microphone stopped, send another question. It should wait until listening resumes. Test the privacy switch separately with automatic reading disabled.
 
 ## Deliberate failure checks
 
