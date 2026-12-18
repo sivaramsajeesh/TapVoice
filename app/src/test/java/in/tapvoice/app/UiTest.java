@@ -217,7 +217,7 @@ public class UiTest {
     a.choice.lock = 0;
     a.sound(new Detector.Sample(a.now(), e.f, .5));
     assertEquals(1, a.confirmed);
-    a.rhythm.learning = 2;
+    a.rhythm.begin(2, 3);
     for (int i = 0; i < 3; i++) {
       a.rhythm.add(100);
       a.rhythm.add(450);
@@ -468,5 +468,64 @@ public class UiTest {
       assertFalse(ListeningService.live);
       assertFalse(service.wake.isHeld());
     }
+  }
+
+  @Test
+  public void waterRhythmTeachingAndReplay() throws Exception {
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    CoreTest data = new CoreTest();
+    a.model = new Detector.Model(data.training());
+    a.voice = false;
+    a.mic = new Capture(a, a, false);
+    a.chooseBoard(1);
+    a.setMode(4);
+    a.listen();
+    a.show(0);
+    assertEquals("I need water", a.words[1]);
+    a.teach();
+    android.app.AlertDialog phrase =
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+    Shadows.shadowOf(phrase).clickOnItem(1);
+    android.app.AlertDialog length =
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+    Shadows.shadowOf(length).clickOnItem(0);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    assertEquals(2, a.rhythm.target);
+    assertFalse(a.choosingRhythm);
+    Detector.Sample tap = data.make(true, 3, .5);
+    long t = a.now() + 1000;
+    for (int k = 0; k < 3; k++) {
+      a.sound(new Detector.Sample(t, tap.f, .5));
+      assertEquals(1, a.rhythm.times.size());
+      if (k == 0) {
+        a.next = 0;
+        a.render();
+        assertTrue(a.subtitle.getText().toString().contains("1 of 2"));
+        snap(a, "water-training");
+      }
+      a.sound(new Detector.Sample(t + 1400 + k * 100, tap.f, .5));
+      if (k < 2) assertEquals(k + 1, a.rhythm.takes.size());
+      t += 3500;
+    }
+    assertEquals(3, a.mode);
+    assertEquals(-1, a.rhythm.learning);
+    assertEquals(0, a.confirmed);
+    assertEquals(1500, a.bank()[1][0], 0);
+    a.sound(new Detector.Sample(t, tap.f, .5));
+    assertFalse(a.rhythm.due(t + 1500));
+    a.sound(new Detector.Sample(t + 1500, tap.f, .5));
+    assertTrue(a.rhythm.due(t + 4500));
+    a.finishRhythm();
+    assertEquals(1, a.choice.pending);
+    assertEquals(0, a.confirmed);
+    a.choice.lock = 0;
+    a.sound(new Detector.Sample(t + 5000, tap.f, .5));
+    a.sound(new Detector.Sample(t + 6500, tap.f, .5));
+    a.finishRhythm();
+    assertEquals(1, a.confirmed);
+    assertEquals("I need water", a.spoken);
+    ctl.pause().stop().destroy();
   }
 }

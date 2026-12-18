@@ -470,6 +470,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
     cueIndex = -1;
     cueDue = now() + 750;
     rhythm.reset();
+    if (mode == 3) rhythm.configure(bank());
     care.banner = null;
     care.withdrawButton = null;
     testing = false;
@@ -690,6 +691,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
             () -> {
               choice.clear(now());
               hold = 0;
+              if (rhythm.learning >= 0) {
+                show(0);
+                return;
+              }
               feedback = "Choice cancelled";
               cueIndex = -1;
               cueDue = now() + 700;
@@ -843,7 +848,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
                       : "Use Listening tools to teach a rhythm. Repeat it after the preview.",
                   fastSend()
                       ? "Move once for your pinned phrase. Move again within three seconds to"
-                            + " cancel."
+                          + " cancel."
                       : "Move once for your pinned phrase and again to confirm."
                 }
                 [mode]
@@ -893,9 +898,11 @@ public final class MainActivity extends Activity implements Capture.Sink {
                       + " surface.";
       pct = n * 1000 / total();
     } else if (rhythm.learning >= 0) {
-      a = "RHYTHM   /   " + rhythm.takes.size() + " OF 3";
+      a = "EXAMPLES SAVED   ·   " + rhythm.takes.size() + " / 3";
       b = words[rhythm.learning];
-      c = "Make 2–6 movements, 0.25–1 second apart. Pause for 1.2 seconds. Repeat three times.";
+      c = t < next ? "Wait for Ready…" : rhythm.progress();
+      pct =
+          (rhythm.takes.size() * rhythm.target + rhythm.times.size()) * 1000 / (3 * rhythm.target);
     } else if (speaking || hold > t) {
       a = "MESSAGE CONFIRMED";
       b = spoken;
@@ -994,7 +1001,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
     set(
         micBtn,
         mic != null ? "Stop microphone" : model == null ? "Start setup" : "Resume listening");
-    auxBtn.setVisibility(pending >= 0 ? View.VISIBLE : View.GONE);
+    auxBtn.setVisibility(pending >= 0 || rhythm.learning >= 0 ? View.VISIBLE : View.GONE);
     bar.setVisibility(learning || phase == REST && pending < 0 ? View.GONE : View.VISIBLE);
     int high =
         learning
@@ -1103,6 +1110,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void stopListening() {
+    choosingRhythm = false;
     slideStart = null;
     endBackground();
     cueBusy = false;
@@ -1198,6 +1206,11 @@ public final class MainActivity extends Activity implements Capture.Sink {
             + " m/s²"
             + (e.f.length > 7 ? " · Low band " + Math.round(e.f[7] * 100) + "%" : "")
             + (model.set[0].f.length == 7 ? " · Legacy profile" : "");
+    if (!v.accepted && page == 0 && (rhythm.learning >= 0 || mode == 3) && !control.active)
+      feedback =
+          "Tap ignored · "
+              + v.why
+              + (v.why.contains("vibration") ? ". Try closer." : ". Try the trained spot.");
     if (v.accepted) accepted++;
     else rejected++;
     if (page == 1) {
@@ -1211,13 +1224,20 @@ public final class MainActivity extends Activity implements Capture.Sink {
         cancelSend();
         return;
       }
-      if (mode == 3 || mode == 1) Feedback.play(this, mic, 0, haptic());
+      if (mode == 1 && rhythm.learning < 0) Feedback.play(this, mic, 0, haptic());
       if (story) {
         nextPage();
         return;
       }
-      if (rhythm.learning >= 0 || mode == 3) rhythm.add(e.time);
-      else if (mode == 4) {
+      if (rhythm.learning >= 0 || mode == 3) {
+        if (rhythm.learning >= 0
+            && !rhythm.times.isEmpty()
+            && e.time - rhythm.times.get(rhythm.times.size() - 1) > Rhythm.MAX_GAP)
+          rhythm.times.clear();
+        rhythm.add(e.time);
+        feedback = "Heard " + rhythm.times.size() + " tap" + (rhythm.times.size() == 1 ? "" : "s");
+        if (rhythm.learning >= 0 && rhythm.times.size() == rhythm.target) finishRhythm();
+      } else if (mode == 4) {
         if (e.time < choice.lock || e.time < choice.start) return;
         if (schedule(pinned)) return;
         outcome(choice.choose(pinned, e.time, now()));
@@ -1748,7 +1768,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
             + value(model.background)
             + ","
             + value(model.tapMedian)
-            + ",1.5,"
+            + ",1.5.1,"
             + MOVES[movement]
             + ","
             + model.positives
@@ -1931,7 +1951,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   void settings() {
     text(body, "Settings", 26, INK, true, 10);
-    info(body, "TapVoice 1.5   ·   Listening pauses here.");
+    info(body, "TapVoice 1.5.1   ·   Listening pauses here.");
     LinearLayout general = panel(WHITE);
     text(general, "Communication", 18, INK, true, 0);
     option(
@@ -2468,41 +2488,68 @@ public final class MainActivity extends Activity implements Capture.Sink {
     for (int i = 0; i < 6; i++)
       if (b[i].length > 0) opts[i] += "   ·   " + (b[i].length + 1) + " moves";
     choice.clear(now());
+    choosingRhythm = true;
+    rhythm.reset();
     cueDue = Long.MAX_VALUE;
     mic.ignoreBefore = Long.MAX_VALUE;
     new AlertDialog.Builder(this)
+        .setOnCancelListener(d -> finishPicker())
         .setTitle("Choose a phrase to teach")
         .setItems(
             opts,
             (d, i) -> {
               if (mic == null) return;
-              rhythm.reset();
-              rhythm.learning = i;
-              feedback = "Ready for the first rhythm";
+              chooseRhythmLength(i);
+            })
+        .show();
+  }
+
+  boolean choosingRhythm;
+
+  void finishPicker() {
+    choosingRhythm = false;
+    if (mic != null) {
+      next = now() + 400;
+      mic.ignoreBefore = next;
+      cueDue = next + 200;
+      if (rhythm.learning < 0) rhythm.configure(bank());
+    }
+  }
+
+  void chooseRhythmLength(int i) {
+    new AlertDialog.Builder(this)
+        .setTitle("How many taps for “" + words[i] + "”?")
+        .setItems(
+            new String[] {"2 taps", "3 taps", "4 taps", "5 taps", "6 taps"},
+            (d, n) -> {
+              if (mic == null) return;
+              rhythm.begin(i, n + 2);
+              hold = 0;
+              feedback = "Use the same spot. Leave 0.25–2.5 seconds between taps.";
               scroll.scrollTo(0, 0);
             })
-        .setOnDismissListener(
-            d -> {
-              if (mic != null) {
-                next = now() + 550;
-                mic.ignoreBefore = next;
-                cueDue = next + 200;
-              }
-            })
+        .setOnDismissListener(d -> finishPicker())
         .show();
   }
 
   void finishRhythm() {
     double[] x = rhythm.take();
     if (rhythm.learning >= 0) {
-      if (x.length < 1 || x.length > 5) {
-        feedback = "Use 2–6 movements. Try again.";
+      if (x.length + 1 != rhythm.target) {
+        feedback =
+            "Only "
+                + (x.length + 1)
+                + " of "
+                + rhythm.target
+                + " taps heard. Retry this example closer together.";
         return;
       }
-      if (!rhythm.takes.isEmpty() && Rhythm.error(x, rhythm.takes.get(0)) > .27) {
+      if (!rhythm.takes.isEmpty() && !Rhythm.consistent(x, rhythm.takes.get(0))) {
         feedback = "Timing changed. Repeat the original rhythm.";
         return;
       }
+      next = now() + 650;
+      mic.ignoreBefore = next;
       rhythm.takes.add(x);
       feedback = "Saved example " + rhythm.takes.size() + " of 3";
       if (rhythm.takes.size() < 3) return;
@@ -2518,12 +2565,26 @@ public final class MainActivity extends Activity implements Capture.Sink {
       prefs.edit().putString(rhythmKey(i), Rhythm.encode(pattern)).apply();
       setMode(3);
       show(0);
-      feedback = "Rhythm saved for " + words[i];
+      feedback = "Saved 3/3 · " + (pattern.length + 1) + " taps for " + words[i];
       return;
     }
     int i = Rhythm.match(x, bank());
     if (i < 0) {
-      feedback = "No clear rhythm match";
+      int saved = 0;
+      boolean count = false;
+      for (double[] pattern : bank()) {
+        if (pattern.length > 0) saved++;
+        if (pattern.length > 0 && pattern.length == x.length) count = true;
+      }
+      feedback =
+          saved == 0
+              ? "No rhythm here. Check board, language, surface and movement."
+              : "Heard "
+                  + (x.length + 1)
+                  + " taps · "
+                  + (count
+                      ? "Timing unclear. Repeat the learned beat."
+                      : "No saved pattern with this count.");
       return;
     }
     if (schedule(i)) return;
@@ -2579,6 +2640,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void accessTick() {
+    if (choosingRhythm) return;
     if (speaking || cueBusy || now() < hold) return;
     if (!care.announcement.isEmpty()
         && voice

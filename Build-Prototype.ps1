@@ -25,7 +25,7 @@ jar cf "$build/app.jar" -C "$build/classes" .
 Confirm-ToolExit
 & "$bt/aapt2.exe" compile --dir "$src/res" -o "$build/res.zip"
 Confirm-ToolExit
-(Get-Content -Raw "$src/AndroidManifest.xml").Replace('<manifest xmlns:', '<manifest package="in.tapvoice.app" android:versionCode="6" android:versionName="1.5" xmlns:') | Set-Content -Encoding utf8 "$build/AndroidManifest.xml"
+(Get-Content -Raw "$src/AndroidManifest.xml").Replace('<manifest xmlns:', '<manifest package="in.tapvoice.app" android:versionCode="7" android:versionName="1.5.1" xmlns:') | Set-Content -Encoding utf8 "$build/AndroidManifest.xml"
 & "$bt/aapt2.exe" link -I $api --manifest "$build/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 -o "$build/tmp.apk" "$build/res.zip"
 Confirm-ToolExit
 java -cp "$bt/lib/d8.jar" com.android.tools.r8.D8 --lib $api --min-api 26 --output "$build/dex" "$build/app.jar" $qr

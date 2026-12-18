@@ -8,7 +8,15 @@ Android 8.0 and newer. This is a development-signed prototype. The microphone is
 
 <p><img src="docs/board.png" width="30%" alt="TapVoice phrase board"> <img src="docs/lab.png" width="30%" alt="Sensor comparison lab"> <img src="docs/settings.png" width="30%" alt="Language and scanning preferences"></p>
 
-## Test version 1.5
+## Test version 1.5.1 · Personal rhythms
+
+[Download the rhythm update](https://github.com/sivaramsajeesh/TapVoice/releases/download/v1.5.1-rc.1/TapVoice.apk). This update works with the 1.5 desktop viewer. The stable APK is still 1.4.
+
+For a two-tap request, choose Care needs, start listening and open **Listening tools → Teach a rhythm → I need water → 2 taps**. Wait for Ready. Tap once and look for **1 of 2 taps**. Tap again after about half a second. The example counter advances immediately. Wait for Ready before each new pair. Complete three pairs. My rhythms activates automatically. With Quick Send off, perform one pair, wait for the preview to finish, then repeat the pair to confirm.
+
+Only one two-tap phrase can be saved per board, language, movement and surface. If another phrase already uses two taps, choose three or more. The motion and sound checks still apply to every tap.
+
+## Version 1.5 resources
 
 [Android APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v1.5.0-rc.1/TapVoice.apk) · [Windows x64 viewer](https://github.com/sivaramsajeesh/TapVoice/releases/download/v1.5.0-rc.1/TapVoice-Companion.zip) · [Setup, changes, test targets and Round 2 demo](docs/Testing-1.5.md)
 
@@ -30,7 +38,7 @@ Everyday, Care needs and Classroom each have six editable phrases in English, Hi
 2. Choose Start setup. Keep the phone flat. Make three consistent movements, then one off-table sound when prompted. For more examples select Settings → Setup → Full and retrain with five movements and three distractions. Use a saved profile only in its original placement.
 3. In Test lab, run at least five intended trials and five distractions per movement. Movement comparison ranks the hit rate minus the false acceptance rate for that surface and input mode. It pools sessions. This exploratory comparison cannot measure comfort. The CSV now includes movement and training count. Previous rows retain blank new fields.
 4. Under Settings, test an installed offline voice. Choose Eyes-free scan. Listen to each option, wait about half a second after the desired phrase finishes, move once, then repeat after the spoken preview. Waiting cancels. Visual scan, two or three taps and the touch board remain available.
-5. While listening, scroll below the board to Listening tools → Teach a rhythm. Pick a phrase and teach three examples of 2–6 movements spaced 0.25–1 second apart. Leave at least 1.2 seconds between groups. Normalised interval comparisons tolerate speed variation and reject ambiguous matches. Repeat the rhythm to confirm. Patterns are saved by movement, surface, language and tile. Editing a tile changes what that rhythm says.
+5. While listening, scroll below the board to Listening tools → Teach a rhythm. Pick a phrase and a tap count. Teach three examples of 2–6 movements spaced 0.25–2.5 seconds apart. Wait for Ready between examples. Normalised interval comparisons tolerate speed variation and reject ambiguous matches. Repeat the rhythm to confirm. Patterns are saved by movement, surface, language and tile. Editing a tile changes what that rhythm says.
 6. Try Control → Turn story pages to compare one movement with a large touch target. No requests are sent by this activity.
 
 ## Two-phone caregiver test

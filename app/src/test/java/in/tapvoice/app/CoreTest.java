@@ -388,4 +388,23 @@ public class CoreTest {
       assertEquals("seen", events.poll(4, java.util.concurrent.TimeUnit.SECONDS));
     }
   }
+
+  @Test
+  public void rhythmDoesNotSplitSlowPairsOrGuessMissingTaps() {
+    Rhythm r = new Rhythm();
+    r.begin(1, 2);
+    r.add(1000);
+    assertFalse(r.due(2400));
+    assertTrue(r.due(3700));
+    assertEquals(-1, Rhythm.match(r.take(), new double[][] {{1400}}));
+    r.reset();
+    r.configure(new double[][] {{1500}});
+    r.add(1000);
+    assertFalse(r.due(2600));
+    r.add(2600);
+    assertTrue(r.due(5400));
+    assertEquals(0, Rhythm.match(r.take(), new double[][] {{1500}}));
+    assertEquals(-1, Rhythm.match(new double[] {450}, new double[][] {{400}, {470}}));
+    assertEquals(-1, Rhythm.match(new double[] {440, 460}, new double[][] {{440}}));
+  }
 }

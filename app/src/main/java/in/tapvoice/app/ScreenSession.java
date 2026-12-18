@@ -39,6 +39,7 @@ final class ScreenSession implements Capture.Sink, Runnable {
     choice.duration = a.choice.duration;
     choice.clear(Capture.time());
     group.reset();
+    group.configure(bank);
     index = -1;
     due = Capture.time() + 1100;
     a.choice.clear(a.now());
@@ -192,7 +193,7 @@ final class ScreenSession implements Capture.Sink, Runnable {
       Feedback.play(service, mic, 3, haptic);
       return;
     }
-    if (mode == 3 || mode == 1) Feedback.play(service, mic, 0, haptic);
+    if (mode == 1) Feedback.play(service, mic, 0, haptic);
     if (mode == 3) group.add(e.time);
     else if (mode == 4) direct(pin, e.time);
     else if (mode == 2

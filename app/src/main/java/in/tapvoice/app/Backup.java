@@ -46,7 +46,9 @@ final class Backup {
         if (!(v instanceof String) || !v.toString().matches("[0-9]{3,4}(,[0-9]{3,4}){0,4}"))
           throw new IOException();
         double[] x = Rhythm.decode(v.toString());
-        for (double gap : x) if (gap < 150 || gap > 1200) throw new IOException();
+        for (double gap : x)
+          if (gap < 150 || gap > (k.equals("timerPattern") ? 1200 : Rhythm.MAX_GAP))
+            throw new IOException();
         if (k.equals("timerPattern")) ok = x.length >= 3;
         else {
           String prefix = k.substring(0, k.length() - 1);

@@ -5,12 +5,41 @@ import java.util.*;
 final class Rhythm {
   final ArrayList<Long> times = new ArrayList<>();
   final List<double[]> takes = new ArrayList<>();
-  int learning = -1;
+  static final int MAX_GAP = 2500;
+  int learning = -1, target;
+  long silence = 1200;
+
+  void begin(int phrase, int count) {
+    reset();
+    learning = phrase;
+    target = count;
+    silence = MAX_GAP + 180;
+  }
+
+  void configure(double[][] bank) {
+    silence = 1200;
+    for (double[] gaps : bank)
+      for (double gap : gaps)
+        silence = Math.max(silence, Math.min(MAX_GAP, (long) (gap * 1.45)) + 180);
+  }
+
+  String progress() {
+    if (times.isEmpty()) return "Ready · Tap " + target + " times";
+    return times.size() + " of " + target + " taps · " + (target - times.size()) + " more";
+  }
+
+  static boolean consistent(double[] x, double[] y) {
+    if (x.length == 0 || x.length != y.length) return false;
+    if (x.length == 1) return Math.max(x[0], y[0]) <= 2.1 * Math.min(x[0], y[0]);
+    return error(x, y) < .34;
+  }
 
   void reset() {
     times.clear();
     takes.clear();
     learning = -1;
+    target = 0;
+    silence = 1200;
   }
 
   void add(long t) {
@@ -18,7 +47,7 @@ final class Rhythm {
   }
 
   boolean due(long t) {
-    return !times.isEmpty() && t - times.get(times.size() - 1) > 1200;
+    return !times.isEmpty() && t - times.get(times.size() - 1) > silence;
   }
 
   double[] take() {
@@ -71,7 +100,7 @@ final class Rhythm {
   static int match(double[] x, double[][] bank) {
     int found = -1;
     for (int i = 0; i < bank.length; i++)
-      if (error(x, bank[i]) < .28) {
+      if (consistent(x, bank[i])) {
         if (found >= 0) return -1;
         found = i;
       }
