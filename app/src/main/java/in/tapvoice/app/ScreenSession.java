@@ -13,6 +13,7 @@ final class ScreenSession implements Capture.Sink, Runnable {
   Speech speech;
   Detector.Model model;
   String[] words;
+  String question = "";
   String lang, status, incoming, outgoing, announcement = "";
   boolean fused, fast, haptic, waiting, withdrawing, delivered, busy, away;
   int pin, mode, speed, index = -1, language;
@@ -47,6 +48,7 @@ final class ScreenSession implements Capture.Sink, Runnable {
     a.speaking = a.cueBusy = false;
     Care c = a.care;
     link = c.link;
+    question = a.chat.question;
     status = c.status;
     incoming = c.incoming;
     outgoing = c.outgoing;
@@ -81,6 +83,7 @@ final class ScreenSession implements Capture.Sink, Runnable {
     service.getSystemService(NotificationManager.class).cancel(14);
     Care c = a.care;
     c.link = link;
+    a.chat.question = question;
     c.status = status;
     c.incoming = incoming;
     c.outgoing = outgoing;
@@ -117,6 +120,10 @@ final class ScreenSession implements Capture.Sink, Runnable {
     }
     status = text;
     switch (type) {
+      case "question":
+        question = text;
+        status = "Question received · Open Conversation";
+        break;
       case "request":
         incoming = text;
         status = "New request";
@@ -139,6 +146,7 @@ final class ScreenSession implements Capture.Sink, Runnable {
         status = "Caregiver · " + Care.LOCAL_REPLIES[language][n];
         break;
       case "lost":
+        question = "";
         status = waiting ? "Disconnected · No acknowledgement" : "Disconnected";
         link = null;
         waiting = withdrawing = delivered = false;

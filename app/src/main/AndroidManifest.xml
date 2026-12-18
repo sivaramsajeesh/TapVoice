@@ -16,8 +16,9 @@
  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
  <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
- <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+ <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
  <application android:label="TapVoice" android:allowBackup="false" android:usesCleartextTraffic="false" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <service android:name=".ModelService" android:process=":inference" android:exported="false"/>
   <activity android:name=".ScanActivity" android:exported="false"/>
   <service android:name=".ListeningService" android:foregroundServiceType="microphone|connectedDevice" android:exported="false"/>
   <activity android:launchMode="singleTop" android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">

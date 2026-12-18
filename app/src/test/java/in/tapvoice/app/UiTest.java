@@ -591,4 +591,77 @@ public class UiTest {
     assertTrue(a.tapSwitch.held.isEmpty());
     ctl.pause().stop().destroy();
   }
+
+  @Test
+  public void conversationNeedsFreshConfirmation() throws Exception {
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    a.quick = true;
+    a.voice = false;
+    assertEquals("എനിക്ക് വെള്ളം വേണം", Drafts.known("I need water", 2));
+    assertEquals("I need water", Drafts.known("എനിക്ക് വെള്ളം വേണം", 0));
+    assertEquals("ദയവായി ലൈറ്റ് ഓഫ് ചെയ്യൂ", Drafts.known("Please turn off the light.", 2));
+    Conversation c = a.chat;
+    c.receive("Would you like tea or coffee?");
+    c.open();
+    snap(a, "conversation");
+    assertTrue(c.active);
+    assertEquals("tea, please", c.options.get(0));
+    c.preview(0, false);
+    c.confirm(a.now());
+    assertEquals(0, a.confirmed);
+    c.deadline = a.now();
+    c.tick();
+    assertEquals(-1, c.selected);
+    assertEquals(0, a.confirmed);
+    c.preview(1, false);
+    c.receive("Would you like something else?");
+    assertFalse(c.active);
+    c.confirm(a.now() + 900);
+    assertEquals(0, a.confirmed);
+    c.open();
+    c.preview(0, false);
+    c.unlock = 0;
+    c.confirm(a.now());
+    assertEquals("Yes", a.spoken);
+    assertEquals(1, a.confirmed);
+    assertFalse(c.active);
+    c.record(4);
+    assertEquals(0, c.score(4));
+    a.prefs.edit().putBoolean("learnChoices", true).apply();
+    c.record(4);
+    assertTrue(c.score(4) > 0);
+    c.open();
+    c.frequent();
+    assertEquals(a.words[4], c.options.get(0));
+    c.preview(0, false);
+    c.disconnect();
+    assertFalse(c.active);
+    ctl.pause().stop().destroy();
+  }
+
+  @Test
+  public void practiceNeverSurvivesNavigation() throws Exception {
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    a.voice = false;
+    Conversation c = a.chat;
+    c.open();
+    snap(a, "conversation-menu");
+    c.practice = true;
+    c.question = "Tea or coffee?";
+    c.answer();
+    c.preview(0, false);
+    a.show(2);
+    assertFalse(c.active);
+    assertTrue(c.question.isEmpty());
+    assertEquals(0, a.confirmed);
+    a.show(0);
+    c.open();
+    c.compose(false);
+    snap(a, "compose");
+    ctl.pause().stop().destroy();
+  }
 }

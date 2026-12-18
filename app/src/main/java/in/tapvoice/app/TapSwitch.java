@@ -55,6 +55,7 @@ final class TapSwitch implements SensorEventListener {
         && !a.background
         && !a.story
         && !a.control.active
+        && !a.chat.active
         && !a.choosingRhythm
         && a.rhythm.learning < 0
         && (a.phase == MainActivity.REST || a.phase == MainActivity.LISTEN)

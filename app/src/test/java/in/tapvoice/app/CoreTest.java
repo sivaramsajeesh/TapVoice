@@ -169,6 +169,12 @@ public class CoreTest {
       sender.start("127.0.0.1");
       for (int i = 0; i < 2; i++)
         assertTrue(events.poll(5, java.util.concurrent.TimeUnit.SECONDS).contains("ready"));
+      assertFalse(sender.ask("Wrong direction"));
+      assertFalse(host.ask("a\nb"));
+      assertTrue(host.ask("Tea or coffee?"));
+      assertEquals(
+          "squestionTea or coffee?", events.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+      assertTrue(sender.pending.isEmpty());
       assertTrue(sender.request("Please wait"));
       assertFalse(sender.request("Yes"));
       String one = events.poll(5, java.util.concurrent.TimeUnit.SECONDS),
@@ -442,5 +448,21 @@ public class CoreTest {
     assertFalse(s.matches());
     s.hit(3500);
     assertEquals(1, s.count);
+  }
+
+  @Test
+  public void draftsAreBoundedAndFiltered() {
+    assertEquals(
+        Arrays.asList("Tea", "Coffee"),
+        Drafts.parse(
+            "<think>private</think>\n- Tea / Coffee / Tea\nTea or coffee?", "Tea or coffee?", 0));
+    assertTrue(Drafts.parse("<think>unfinished", "Q", 0).isEmpty());
+    assertTrue(Drafts.parse("I consent.", "Q", 0).isEmpty());
+    assertTrue(Drafts.parse("English only", "", 2).isEmpty());
+    assertTrue(Drafts.sensitive("Do you consent to surgery?"));
+    assertFalse(Drafts.fallback("Do you consent to surgery?", 0).contains("Yes"));
+
+    assertFalse(CareLink.validQuestion("hello\u202e"));
+    assertFalse(CareLink.validQuestion(new String(new char[161]).replace('\0', 'x')));
   }
 }

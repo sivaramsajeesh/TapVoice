@@ -25,12 +25,19 @@ jar cf "$build/app.jar" -C "$build/classes" .
 Confirm-ToolExit
 & "$bt/aapt2.exe" compile --dir "$src/res" -o "$build/res.zip"
 Confirm-ToolExit
-(Get-Content -Raw "$src/AndroidManifest.xml").Replace('<manifest xmlns:', '<manifest package="in.tapvoice.app" android:versionCode="8" android:versionName="1.5.2" xmlns:') | Set-Content -Encoding utf8 "$build/AndroidManifest.xml"
+(Get-Content -Raw "$src/AndroidManifest.xml").Replace('<manifest xmlns:', '<manifest package="in.tapvoice.app" android:versionCode="9" android:versionName="2.0" xmlns:') | Set-Content -Encoding utf8 "$build/AndroidManifest.xml"
 & "$bt/aapt2.exe" link -I $api --manifest "$build/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 -o "$build/tmp.apk" "$build/res.zip"
 Confirm-ToolExit
 java -cp "$bt/lib/d8.jar" com.android.tools.r8.D8 --lib $api --min-api 26 --output "$build/dex" "$build/app.jar" $qr
 Confirm-ToolExit
-jar uf "$build/tmp.apk" -C "$build/dex" classes.dex
+$aar="build/llama-android-0.1.1.aar"
+if(!(Test-Path $aar)){Invoke-WebRequest -UseBasicParsing -Uri "https://repo.maven.apache.org/maven2/dev/ffmpegkit-maintained/llama-android/0.1.1/llama-android-0.1.1.aar" -OutFile $aar}
+if((Get-FileHash $aar).Hash -ne "FDCCF04C77DE470004D7E54679BB918074EE9DBF31EA75AF8C014D19C31E7501"){throw "Wrong runtime hash"}
+New-Item -ItemType Directory -Force "$build/native/lib" | Out-Null
+tar.exe -xf $aar -C "$build/native/lib" --strip-components 1 jni/arm64-v8a
+Confirm-ToolExit
+if(!(Test-Path "$build/native/lib/arm64-v8a/libllama_jni.so")){throw "Missing ARM64 inference engine"}
+jar uf "$build/tmp.apk" -C "$build/dex" classes.dex -C "$build/native" lib
 Confirm-ToolExit
 & "$bt/zipalign.exe" -f -p 4 "$build/tmp.apk" "$build/aligned.apk"
 Confirm-ToolExit

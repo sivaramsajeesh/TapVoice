@@ -156,6 +156,7 @@ final class Care {
   }
 
   void close() {
+    a.chat.disconnect();
     if (receiving() && a.background) a.endBackground();
     session++;
     if (link != null) {
@@ -227,6 +228,13 @@ final class Care {
   }
 
   void event(String type, String msg) {
+    if (type.equals("question")) {
+      status = "Question received · Open Conversation";
+      a.chat.receive(msg);
+      update();
+      return;
+    }
+    if (type.equals("lost")) a.chat.disconnect();
     status = msg;
     if (type.equals("radioListening")) radioListening = true;
     if (type.equals("waiting") && link != null && link.server != null)
@@ -443,7 +451,7 @@ final class Care {
                     new AlertDialog.Builder(a)
                         .setTitle("Connect to " + peers.get(n - 1).getName() + "?")
                         .setMessage(
-                            "Use TapVoice 1.5.2 or later on both phones. Sent phrases will be"
+                            "Use TapVoice 2.0 or later on both phones. Sent phrases will be"
                                 + " shared.")
                         .setView(key)
                         .setNegativeButton("Cancel", null)
@@ -519,6 +527,7 @@ final class Care {
           }
         } else if (!incoming.isEmpty()) {
           a.text(card, incoming, 27, WHITE, true, 12);
+          a.add(card, a.button("Translate for me", WHITE, INK, a.chat::translateIncoming), 8);
           for (int k = 0; k < CareLink.REPLIES.length; k++) {
             int index = k;
             a.add(
@@ -527,6 +536,8 @@ final class Care {
                 10);
           }
         }
+        if (link.ready && incoming.isEmpty())
+          a.add(card, a.button("Ask a question", APRICOT, INK, a.chat::ask), 10);
         if (link.ready)
           a.add(
               card,
@@ -575,7 +586,7 @@ final class Care {
             + " personal reply.");
     a.info(
         help,
-        "Use version 1.5.2 on both phones. One request at a time. Later phrases stay local until a"
+        "Use version 2.0 on both phones. One request at a time. Later phrases stay local until a"
             + " reply. For routine requests only. Use another method for urgent needs.");
     if (!history.isEmpty()) {
       LinearLayout h = a.panel(WHITE);

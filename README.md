@@ -2,6 +2,14 @@
 
 **One comfortable movement can select a phrase.** TapVoice is a native Android prototype for people who can move against a nearby rigid surface and find precise touchscreen targeting difficult. Use a favourite phrase, follow spoken or visual choices, or teach a rhythm. Touch remains available throughout everyday use.
 
+## TapVoice 2.0 RC1
+
+[Download 2.0 for 64-bit ARM Android](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.0.0-rc.1/TapVoice.apk) · [Model setup and phone tests](docs/Conversation-2.0.md)
+
+Ask a question from the caregiver phone, explore suggested replies and confirm a choice by touch or a trained movement. Try **Speak → Conversation → Try a practice question** on one phone. Install the optional 397 MB model under **Settings → Offline conversation → Model options**. Both phones need 2.0 for Care.
+
+<p><img src="docs/conversation-menu.png" width="30%" alt="Conversation menu"> <img src="docs/conversation.png" width="30%" alt="Offline reply choices"> <img src="docs/compose.png" width="30%" alt="Sentence builder"></p>
+
 [Stable 1.4 APK](https://github.com/sivaramsajeesh/TapVoice/releases/latest/download/TapVoice.apk) · [Releases](https://github.com/sivaramsajeesh/TapVoice/releases) · [Field testing](docs/Field-test.txt)
 
 Android 8.0 and newer. This is a development-signed prototype. The microphone is optional for touch use.
@@ -102,7 +110,7 @@ The arguments are duration and interval in seconds. One extended desktop run com
 
 ## Privacy and appropriate use
 
-The optional QR scanner uses CAMERA while the scan view is open. Preview frames are decoded locally and discarded. RECORD_AUDIO supports local recognition. Audio is never saved. Calibration features, timing templates, phrases and trial rows stay in app storage unless a user exports trials, saves a plaintext settings backup or sends phrases to a paired receiver. INTERNET enables direct local sockets. There is no cloud backend. The session uses an ephemeral random pairing secret, fresh challenges and directional AES-GCM keys. The protocol has not had an independent security audit. A short event history is held in memory. Foreground service, microphone service, notification and wake lock permissions support optional screen-off sessions. Bluetooth Connect supports previously bonded devices. Connected-device service and network-state permissions support background receiving. The app does not change Wi-Fi settings. Vibration supports optional feedback and alerts.
+The optional QR scanner uses CAMERA while the scan view is open. Preview frames are decoded locally and discarded. RECORD_AUDIO supports local recognition. Audio is never saved. Calibration features, timing templates, phrases and trial rows stay in app storage unless a user exports trials, saves a plaintext settings backup or sends phrases to a paired receiver. INTERNET enables direct local sockets and the optional model download from Hugging Face. There is no cloud backend. The session uses an ephemeral random pairing secret, fresh challenges and directional AES-GCM keys. The protocol has not had an independent security audit. A short event history is held in memory. Foreground service, microphone service, notification and wake lock permissions support optional screen-off sessions. Bluetooth Connect supports previously bonded devices. Connected-device service and network-state permissions support background receiving. The app does not change Wi-Fi settings. Vibration supports optional feedback and alerts.
 
 This is experimental partner-assisted communication. It requires a repeatable movement for surface input. A nearby person knocking on the same surface can cause mistakes. Keep another communication method available. It is unsuitable for emergencies or consent decisions.
 

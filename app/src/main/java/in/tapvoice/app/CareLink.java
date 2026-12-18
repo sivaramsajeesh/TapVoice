@@ -90,7 +90,7 @@ final class CareLink implements Closeable {
   private volatile String lastReply = "";
   private volatile boolean cancelling;
   private volatile Thread heartbeat;
-  private static final String VERSION = "TapVoice/2";
+  private static final String VERSION = "TapVoice/3";
 
   static boolean validId(String id) {
     return id.matches("[0-9A-F]{20}");
@@ -263,6 +263,9 @@ final class CareLink implements Closeable {
         events.event("seen", "Reply delivered");
         return;
       }
+    } else if (kind.equals("ASK") && f.length == 3 && validQuestion(f[2])) {
+      events.event("question", f[2]);
+      return;
     } else if (id.equals(pending)) {
       if (kind.equals("DELIVERED") && f.length == 2) {
         events.event("delivered", "Delivered to caregiver phone");
@@ -337,6 +340,20 @@ final class CareLink implements Closeable {
           });
     } catch (RejectedExecutionException ignored) {
     }
+  }
+
+  static boolean validQuestion(String q) {
+    return q != null
+        && !q.trim().isEmpty()
+        && q.length() <= 160
+        && !q.matches("(?s).*[\\p{Cc}\\u202a-\\u202e\\u2066-\\u2069].*");
+  }
+
+  synchronized boolean ask(String q) {
+    if (!host || slides || closed || !ready || !pending.isEmpty() || !validQuestion(q))
+      return false;
+    queue("ASK " + token() + " " + q.trim());
+    return true;
   }
 
   synchronized boolean request(String text) {

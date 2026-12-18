@@ -151,6 +151,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   final String[] words = new String[6];
   Capture mic;
   Detector.Model model;
+  final Conversation chat = new Conversation(this);
   Speech speech;
   LinearLayout root, body, nav;
   ScrollView scroll;
@@ -455,6 +456,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   boolean startedByTaps;
 
   void show(int p) {
+    if (chat.active) chat.close();
     tapSwitch.stop();
     if (control.active) control.close();
     if (run.active) {
@@ -505,7 +507,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
               i == page ? RUST : MUTED,
               () -> {
                 if (n == page) {
-                  if (control.active) show(0);
+                  if (control.active || chat.active) show(0);
                   return;
                 }
                 if (phase == LEARN || phase == BASE) {
@@ -642,6 +644,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
       care.withdrawButton.setVisibility(
           care.waiting && !care.withdrawing ? View.VISIBLE : View.GONE);
     }
+    chat.entry = add(body, button(chat.label(), PALE, RUST, chat::open), 8);
     if (tapSwitch.enabled()) {
       if (model == null || !model.paired)
         info(
@@ -886,7 +889,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void render() {
-    if (control.active) return;
+    if (control.active || chat.active) return;
     if (page >= 2 || story) return;
     long t = now();
     if (page == 1) {
@@ -1095,7 +1098,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
       care.bluetooth();
       return;
     }
-    if (code == 54 || code == 55) {
+    if (code == 54 || code == 55 || code == 78) {
       care.permissionDialog = false;
       toast(
           grants.length > 0 && grants[0] == 0
@@ -1246,7 +1249,11 @@ public final class MainActivity extends Activity implements Capture.Sink {
             + " m/s²"
             + (e.f.length > 7 ? " · Low band " + Math.round(e.f[7] * 100) + "%" : "")
             + (model.set[0].f.length == 7 ? " · Legacy profile" : "");
-    if (!v.accepted && page == 0 && (rhythm.learning >= 0 || mode == 3) && !control.active)
+    if (!v.accepted
+        && page == 0
+        && (rhythm.learning >= 0 || mode == 3)
+        && !control.active
+        && !chat.active)
       feedback =
           "Tap ignored · "
               + v.why
@@ -1256,6 +1263,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
     if (page == 1) {
       if (testing && e.time >= begin && e.time < end) recordEvent(e, v, now() - e.time);
     } else if (page == 0 && v.accepted) {
+      if (chat.active) {
+        chat.tap(e.time);
+        return;
+      }
       if (control.active) {
         control.taps.add(e.time);
         return;
@@ -1312,15 +1323,20 @@ public final class MainActivity extends Activity implements Capture.Sink {
     rhythm.times.clear();
     confirmed++;
     if (mic != null) Feedback.play(this, mic, 2, haptic());
-    care.send(words[i]);
-    spoken = words[i];
+    chat.record(i);
+    speakConfirmed(words[i], lang());
+  }
+
+  void speakConfirmed(String phrase, String code) {
+    care.send(phrase);
+    spoken = phrase;
     speaking = true;
     notice = "Speaking on this phone";
     if (mic != null) mic.ignoreBefore = Long.MAX_VALUE;
     if (!voice
         || !speech.say(
             spoken,
-            lang(),
+            code,
             () -> afterVoice("Spoken • ready for the next phrase"),
             () -> afterVoice("Text only • voice unavailable")))
       afterVoice(
@@ -1390,7 +1406,9 @@ public final class MainActivity extends Activity implements Capture.Sink {
             } else if (phase == LISTEN && fused() && !mic.movingData())
               failure("Motion signal lost. Check placement or select microphone only.");
           }
-          if (page == 0) {
+          if (page == 2) chat.refresh();
+          if (chat.active) chat.tick();
+          else if (page == 0) {
             int old = choice.pending;
             outcome(choice.update(now()));
             if (quick && old < 0 && choice.pending >= 0 && mic != null && voice && background)
@@ -1455,6 +1473,8 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   @Override
   protected void onPause() {
+    if (chat.active) show(0);
+    chat.stopVoice();
     resumed = false;
     tapSwitch.stop();
     if (care.permissionDialog && care.receiving()) {
@@ -1483,6 +1503,8 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   @Override
   protected void onDestroy() {
+    chat.engine.close();
+    chat.stopVoice();
     if (background && boundService != null && boundService.visible == null) {
       unbindSession();
       background = false;
@@ -1497,7 +1519,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   @Override
   public void onBackPressed() {
-    if (control.active) {
+    if (control.active || chat.active) {
       show(0);
       return;
     }
@@ -1823,7 +1845,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
             + value(model.background)
             + ","
             + value(model.tapMedian)
-            + ",1.5.2,"
+            + ",2.0,"
             + MOVES[movement]
             + ","
             + model.positives
@@ -1943,6 +1965,14 @@ public final class MainActivity extends Activity implements Capture.Sink {
   @Override
   protected void onActivityResult(int code, int result, Intent i) {
     super.onActivityResult(code, result, i);
+    if (code == 77) {
+      if (result == RESULT_OK
+          && i != null
+          && i.getData() != null
+          && "content".equals(i.getData().getScheme())) LocalModel.install(this, i.getData());
+      show(2);
+      return;
+    }
     if (code == 60 || code == 61) {
       if (result == RESULT_OK && i != null) Backup.file(this, i.getData(), code == 60);
       return;
@@ -2006,7 +2036,8 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   void settings() {
     text(body, "Settings", 26, INK, true, 10);
-    info(body, "TapVoice 1.5.2   ·   Listening pauses here.");
+    info(body, "TapVoice 2.0   ·   Listening pauses here.");
+    chat.settings();
     LinearLayout general = panel(WHITE);
     text(general, "Communication", 18, INK, true, 0);
     option(
@@ -2200,7 +2231,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
         sensors,
         "Each surface saves features on this phone. Retrain whenever the phone moves. Trial"
             + " summaries and phrases stay in private app storage. Speech uses an installed Android"
-            + " voice. Care uses local Wi-Fi to share confirmed phrases with a paired phone. Camera"
+            + " voice. Care shares questions and confirmed phrases via Wi-Fi or Bluetooth. Camera"
             + " access is optional for QR pairing.");
     option(
         sensors,
