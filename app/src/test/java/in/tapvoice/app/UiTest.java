@@ -991,4 +991,113 @@ public class UiTest {
     a.chat.pump();
     assertEquals("Your caregiver asks. Are you ready?", voice.lines.get(0));
   }
+
+  private MainActivity scanningPhone(int mode) {
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    ctl.windowFocusChanged(true);
+    Shadows.shadowOf(a.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+    a.prefs.edit().putBoolean("tapSwitch", true).apply();
+    a.model = new Detector.Model(new CoreTest().training());
+    a.setMode(mode);
+    a.mic = new Capture(a, a, false);
+    a.listen();
+    a.show(0);
+    a.next = 0;
+    a.mic.ignoreBefore = 0;
+    return a;
+  }
+
+  private void burst(MainActivity a, int count, long first, int spacing) {
+    Detector.Sample sample = new CoreTest().make(true, 8, .5);
+    for (int n = 0; n < count; n++) a.sound(new Detector.Sample(first + n * spacing, sample.f, .5));
+  }
+
+  @Test
+  public void scanReadsExactlyTheVisiblePhrase() {
+    MainActivity a = scanningPhone(0);
+    VoiceProbe v = probe(a);
+    a.cueDue = -999;
+    a.accessTick();
+    assertTrue(a.cueBusy);
+    assertTrue(a.tiles[0].isSelected());
+    assertEquals("Yes", v.lines.get(0));
+    a.accessTick();
+    assertEquals(1, v.lines.size());
+    v.finish();
+    assertEquals(MainActivity.SPEED[a.speedIndex], a.cueDue - a.cueOpen);
+    a.cueDue = -999;
+    a.accessTick();
+    assertEquals("No", v.lines.get(1));
+    assertTrue(a.tiles[1].isSelected());
+    assertFalse(a.tiles[0].isSelected());
+    v.finish();
+    a.prefs.edit().putBoolean("readScan", false).apply();
+    a.cueDue = -999;
+    a.accessTick();
+    assertEquals(2, v.lines.size());
+  }
+
+  @Test
+  public void fourthBeatWinsBeforePreviewEvenWithNoMotionCallback() {
+    MainActivity a = scanningPhone(0);
+    VoiceProbe v = probe(a);
+    a.cueIndex = 0;
+    a.cueOpen = 0;
+    a.cueDue = a.now() + 3000;
+    burst(a, 4, a.now(), 240);
+    assertEquals(-1, a.choice.pending);
+    assertEquals(4, a.tapSwitch.seq.count);
+    assertTrue(v.lines.isEmpty());
+    a.tapSwitch.tick();
+    assertNull(a.mic);
+    assertEquals(0, a.confirmed);
+    assertTrue(v.lines.isEmpty());
+  }
+
+  @Test
+  public void incompleteBurstIsIgnoredAndSingleUsesOriginalOption() {
+    MainActivity a = scanningPhone(2);
+    VoiceProbe voice = probe(a);
+    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(3));
+    a.cueIndex = 1;
+    a.cueOpen = 0;
+    a.cueDue = a.now() + 2000;
+    burst(a, 3, a.now() - 1200, 260);
+    a.tapSwitch.tick();
+    assertEquals(-1, a.choice.pending);
+    assertTrue(voice.lines.isEmpty());
+    a.cueDue = a.now() - 350;
+    burst(a, 1, a.now() - 600, 260);
+    assertTrue(voice.lines.isEmpty());
+    a.tapSwitch.tick();
+    assertEquals(1, a.choice.pending);
+    assertTrue(voice.lines.get(0).contains("No"));
+    voice.finish();
+    burst(a, 4, a.cueOpen + 5, 270);
+    a.tapSwitch.tick();
+    assertNull(a.mic);
+    assertEquals(0, a.confirmed);
+  }
+
+  @Test
+  public void fourTapsCannotSelectAnIncomingAnswer() {
+    MainActivity a = scanningPhone(5);
+    VoiceProbe voice = probe(a);
+    a.chat.receive("Are you ready?");
+    voice.finish();
+    voice.finish();
+    Talk t = a.talk;
+    assertTrue(t.active);
+    assertTrue(a.tapSwitch.eligible());
+    int before = voice.lines.size();
+    burst(a, 4, t.open + 5, 260);
+    assertTrue(t.pending.isEmpty());
+    a.tapSwitch.tick();
+    assertNull(a.mic);
+    assertTrue(t.history.isEmpty());
+    assertEquals(before, voice.lines.size());
+    assertFalse(a.care.waiting);
+  }
 }

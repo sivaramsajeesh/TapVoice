@@ -588,7 +588,7 @@ final class Conversation {
         || reading
         || t < unlock
         || t >= deadline
-        || a.now() >= deadline
+        || a.now() - t > 950
         || a.care.waiting) return;
     String v = options.get(selected);
     if (practice && a.care.link != null) {
@@ -602,7 +602,7 @@ final class Conversation {
   }
 
   void tap(long t) {
-    if (!scanning || reading || t < unlock || t >= deadline || a.now() >= deadline) return;
+    if (!scanning || reading || t < unlock || t >= deadline || a.now() - t > 950) return;
     if (selected < 0) preview(index, true);
     else confirm(t);
   }

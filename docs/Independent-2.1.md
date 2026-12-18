@@ -1,10 +1,10 @@
-# TapVoice 2.1 RC2 • Two-phone field test
+# TapVoice 2.1 RC3 • Two-phone field test
 
 Use test names and everyday requests. Keep an independent way to communicate available. This is an experimental communication aid. Never rely on it for emergencies, medical decisions or guaranteed delivery.
 
 ## Before disconnecting the internet
 
-1. Install [the same APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.2/TapVoice.apk) on both ARM64 Android phones. Install over the old version to preserve app data. On the patient phone, verify a known phrase, profile and old rhythm first. The new Care protocol requires both phones to update.
+1. Install [the same APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.3/TapVoice.apk) on both ARM64 Android phones. Install over the old version to preserve app data. On the patient phone, verify a known phrase, profile and old rhythm first. The new Care protocol requires both phones to update.
 2. Install an offline Android voice for the chosen language and English for spelling. Check media volume. Under **Settings → Offline conversation → Model options**, verify Qwen3-0.6B is ready if you want AI. Existing model files are reused. Test without the model on a second installation before downloading it there.
 3. Choose **Settings → Mode → Start a conversation**. Start with English, 2.6 seconds per choice and 8 seconds to confirm. Enable the four-tap mic switch. Add a familiar name in **My words**. Keep Quick Send off for this test. Independent drafts always require confirmation.
 4. Calibrate on a rigid surface. Leave the phone in place. The mic switch needs a profile with distinct vibrations. If you see Mic only, record that and check placement. In **Speak → Listening tools → Teach a rhythm**, choose **Word · Water**, then **2 taps**. Give three examples, waiting for Ready each time. If another two-tap shortcut already exists, remove it or use a different tap count. Train **Topic · Comfort** with three taps. Four rapid taps are reserved when the switch is enabled.
@@ -26,6 +26,10 @@ Use test names and everyday requests. Keep an independent way to communicate ava
 3. Wait for “coffee, please” and its tone. Move once. Let the confirmation time out and check that the receiver got nothing. Try again and confirm after the preview tone. Check that exactly one answer arrives.
 4. Repeat using **Hear the question again**. Then start a screen-off session, lock the phone and send another question. Try replacing a question while a preview is open. The earlier preview must not send.
 5. With the microphone stopped, send another question. It should wait until listening resumes. Test the privacy switch separately with automatic reading disabled.
+
+## Spoken scan and stop gesture
+
+With a motion-capable surface and the four-tap switch enabled, switch to Visual scan. Check Speech and Read highlighted phrases. Listen to a full pass and compare the audio to each highlight. After the tone for No, try three rapid taps and verify no preview. On the next pass try one tap. After the preview tone, tap four times about 300 ms apart. Confirm the microphone turns off and the receiver gets nothing. Repeat the stop gesture during an incoming question’s reply options, then verify that isolated taps still preview and confirm normally. Start after the tone because speech suppresses detection.
 
 ## Deliberate failure checks
 

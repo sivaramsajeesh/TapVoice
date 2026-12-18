@@ -19,7 +19,7 @@ final class Backup {
             + BOARD
             + "|"
             + RH
-            + "|concept[.][0-3][.][0-7]|shortcuts|learnChoices|large|voice|paired|shortSetup|haptic|fastSend|mode|board|lang|speed|window|movement|timerPattern");
+            + "|concept[.][0-3][.][0-7]|shortcuts|readScan|learnChoices|large|voice|paired|shortSetup|haptic|fastSend|mode|board|lang|speed|window|movement|timerPattern");
   }
 
   static JSONObject export(SharedPreferences p) throws Exception {

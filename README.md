@@ -2,11 +2,17 @@
 
 **One comfortable movement can select a phrase.** TapVoice is a native Android prototype for people who can move against a nearby rigid surface and find precise touchscreen targeting difficult. Use a favourite phrase, follow spoken or visual choices, or teach a rhythm. Touch remains available throughout everyday use.
 
-## TapVoice 2.1 RC2
+## TapVoice 2.1 RC3
 
-[Download the signed ARM64 APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.2/TapVoice.apk) · [Two-phone setup, demo and test sheet](docs/Independent-2.1.md)
+[Download the signed ARM64 APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.3/TapVoice.apk) · [Two-phone setup, demo and test sheet](docs/Independent-2.1.md)
 
 Choose **Settings → Mode → Start a conversation**. Once listening, move once to open a spoken menu, or teach a shortcut for a topic, word or board phrase. Choose after the tone. Nothing goes to Care until you confirm the preview. Built-in choices work without Qwen. Update both phones to 2.1 for Care.
+
+### Hear the highlighted phrase and stop with four taps
+
+In **Settings → Mode → Visual scan**, leave **Speech** and **Read highlighted phrases** on. Use **Test local voice** to check the selected language. Each highlight stays on the phrase while it is spoken. The short tone signals the response window. Move once for a preview and again after its tone to confirm. Turn off Read highlighted phrases for a quiet visual scan with speech on confirmation.
+
+With **Four-tap mic switch** enabled and a motion-capable profile, wait for a tone, then tap four times about 300 ms apart to stop. During single-selection scans, the first movement waits roughly half a second for another. Two or three rapid movements are ignored. The fourth stops the mic and discards the unfinished selection. Learned shortcut and two/three-tap modes keep their own grouping outside menus. The switch is for visible Speak sessions. For a locked session use Stop listening in the conversation menu or Stop in the notification.
 
 ### Answer a caregiver without touching the screen
 
