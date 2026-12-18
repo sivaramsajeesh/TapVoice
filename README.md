@@ -2,7 +2,13 @@
 
 **One comfortable movement can select a phrase.** TapVoice is a native Android prototype for people who can move against a nearby rigid surface and find precise touchscreen targeting difficult. Use a favourite phrase, follow spoken or visual choices, or teach a rhythm. Touch remains available throughout everyday use.
 
-## TapVoice 2.0 RC1
+## TapVoice 2.1 RC1
+
+[Download the signed ARM64 APK](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.1.0-rc.1/TapVoice.apk) · [Two-phone setup, demo and test sheet](docs/Independent-2.1.md)
+
+Choose **Settings → Mode → Start a conversation**. Once listening, move once to open a spoken menu, or teach a shortcut for a topic, word or board phrase. Choose after the tone. Nothing goes to Care until you confirm the preview. Built-in choices work without Qwen. Update both phones to 2.1 for Care.
+
+## Previous release · TapVoice 2.0 RC1
 
 [Download 2.0 for 64-bit ARM Android](https://github.com/sivaramsajeesh/TapVoice/releases/download/v2.0.0-rc.1/TapVoice.apk) · [Model setup and phone tests](docs/Conversation-2.0.md)
 

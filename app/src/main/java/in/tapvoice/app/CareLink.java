@@ -90,7 +90,7 @@ final class CareLink implements Closeable {
   private volatile String lastReply = "";
   private volatile boolean cancelling;
   private volatile Thread heartbeat;
-  private static final String VERSION = "TapVoice/3";
+  private static final String VERSION = "TapVoice/4";
 
   static boolean validId(String id) {
     return id.matches("[0-9A-F]{20}");
@@ -277,6 +277,13 @@ final class CareLink implements Closeable {
         events.event("cancelled", "Request withdrawn");
         return;
       }
+      if (kind.equals("TEXT") && f.length == 3 && validQuestion(f[2])) {
+        queue("SEEN " + id);
+        pending = "";
+        cancelling = false;
+        events.event("custom", f[2]);
+        return;
+      }
       if (kind.equals("ACK") && f.length == 3 && f[2].matches("[0-3]")) {
         queue("SEEN " + id);
         pending = "";
@@ -378,6 +385,20 @@ final class CareLink implements Closeable {
 
   void acknowledge() {
     reply(0);
+  }
+
+  synchronized boolean respond(String id, String text) {
+    if (!host
+        || slides
+        || !ready
+        || closed
+        || pending.isEmpty()
+        || !pending.equals(id)
+        || !validQuestion(text)) return false;
+    lastReply = pending;
+    pending = "";
+    queue("TEXT " + id + " " + text.trim());
+    return true;
   }
 
   synchronized boolean reply(int index) {

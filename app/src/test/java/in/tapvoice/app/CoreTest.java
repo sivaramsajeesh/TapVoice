@@ -183,11 +183,20 @@ public class CoreTest {
       assertEquals("hrequestPlease wait", one.startsWith("h") ? one : two);
       assertEquals("sdeliveredDelivered to caregiver phone", delivery);
       assertFalse(sender.pending.isEmpty());
+      String stale = host.pending;
       host.acknowledge();
       assertEquals(
           new HashSet<>(Arrays.asList("sackOn my way", "hseenReply delivered")), takeTwo(events));
       assertTrue(sender.pending.isEmpty());
 
+      assertTrue(sender.request("When is lunch?"));
+      assertTrue(takeTwo(events).contains("hrequestWhen is lunch?"));
+      assertFalse(host.respond(stale, "Wrong request"));
+      assertFalse(host.respond(host.pending, "line\nbreak"));
+      assertTrue(host.respond(host.pending, "At noon"));
+      assertFalse(host.respond(stale, "Duplicate"));
+      assertEquals(
+          new HashSet<>(Arrays.asList("scustomAt noon", "hseenReply delivered")), takeTwo(events));
       assertTrue(sender.request("हाँ"));
       assertTrue(takeTwo(events).contains("hrequestहाँ"));
       assertTrue(sender.withdraw());
@@ -464,5 +473,23 @@ public class CoreTest {
 
     assertFalse(CareLink.validQuestion("hello\u202e"));
     assertFalse(CareLink.validQuestion(new String(new char[161]).replace('\0', 'x')));
+  }
+
+  @Test
+  public void safeIndependentDrafts() {
+    for (int l = 0; l < 4; l++) {
+      for (int t = 0; t < 8; t++)
+        for (String word : Lex.words(l, t))
+          assertFalse(Lex.templates(l, Arrays.asList(word)).isEmpty());
+      for (int i = 0; i <= 31; i++) assertFalse(Lex.at(l, i).isEmpty());
+    }
+    assertEquals(
+        Arrays.asList("Please bring cold water."),
+        Talk.validated(
+            "Please bring cold water.\nI consent to cold water.\nPlease bring water.",
+            Arrays.asList("Water", "Cold"),
+            0));
+    assertTrue(Talk.reserved(new double[] {250, 320, 410}));
+    assertFalse(Talk.reserved(new double[] {260, 800, 300}));
   }
 }

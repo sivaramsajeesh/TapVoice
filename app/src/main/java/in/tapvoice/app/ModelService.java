@@ -40,7 +40,7 @@ public final class ModelService extends Service {
                           handle,
                           b.getString("input"),
                           b.getString("system"),
-                          144,
+                          b.getInt("budget", 144),
                           0.2f,
                           .85f,
                           20,

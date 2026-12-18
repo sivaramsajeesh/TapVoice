@@ -56,6 +56,7 @@ final class TapSwitch implements SensorEventListener {
         && !a.story
         && !a.control.active
         && !a.chat.active
+        && !a.talking()
         && !a.choosingRhythm
         && a.rhythm.learning < 0
         && (a.phase == MainActivity.REST || a.phase == MainActivity.LISTEN)
@@ -160,7 +161,7 @@ final class TapSwitch implements SensorEventListener {
       return;
     }
     // A long burst or an incomplete code must not confirm or auto-send a request.
-    if (count > 4
+    if (count > 4 && a.mode != 5
         || (count > 1 && count != batch.size())
         || count > 1
             && (a.choice.pending >= 0 && a.mode != 1 && a.mode != 3

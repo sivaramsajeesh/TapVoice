@@ -42,7 +42,8 @@ final class Conversation {
       a.show(0);
       a.toast("New question · Previous draft closed");
     }
-    if (a.resumed
+    if (!a.talking()
+        && a.resumed
         && a.page == 0
         && a.phase == LISTEN
         && !a.background
@@ -663,7 +664,7 @@ final class Conversation {
     toggle("autoReadQuestion", "Open & read questions while listening");
     a.option(
         setup,
-        "Forget phrase counts",
+        "Forget phrase counts and topic ranking",
         () -> {
           lastBoard = "";
           SharedPreferences.Editor ed = a.prefs.edit();
@@ -695,6 +696,33 @@ final class Conversation {
               : engine.ready()
                   ? "Model installed · Ready for offline use"
                   : LocalModel.status.isEmpty() ? "Using built-in phrases" : LocalModel.status);
+  }
+
+  void customReply() {
+    CareLink link = a.care.link;
+    if (link == null || link.pending.isEmpty()) return;
+    String id = link.pending;
+    EditText input = field(160, "Type your reply");
+    AlertDialog dialog =
+        new AlertDialog.Builder(a)
+            .setTitle("Reply to request")
+            .setMessage("Review your reply before sending.")
+            .setView(input)
+            .setPositiveButton(
+                "Send",
+                (d, n) -> {
+                  if (link == a.care.link && link.respond(id, input.getText().toString())) {
+                    a.care.incoming = "";
+                    a.care.status = "Sending reply…";
+                    a.care.update();
+                  } else a.toast("Reply not sent. Check the request and text.");
+                })
+            .setNeutralButton("Dictate offline", null)
+            .setNegativeButton("Cancel", null)
+            .create();
+    dialog.setOnDismissListener(d -> stopVoice());
+    dialog.show();
+    dialog.getButton(-3).setOnClickListener(v -> dictate(input));
   }
 
   void ask() {
@@ -730,7 +758,7 @@ final class Conversation {
 
   void dictate(EditText input) {
     if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(a)) {
-      a.toast("Offline dictation unavailable. Type the question.");
+      a.toast("Offline dictation unavailable. Use the text field.");
       return;
     }
     if (a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != 0) {

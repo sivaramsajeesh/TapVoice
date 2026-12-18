@@ -141,6 +141,17 @@ public class ListeningService extends Service {
             getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TapVoice:Session");
         wake.acquire(30 * 60 * 1000L);
+        if (!receiver)
+          main.postDelayed(
+              () -> {
+                Talk t = visible != null ? visible.talk : session == null ? null : session.talk;
+                if (t != null) t.warning();
+                else if (session != null && session.away && session.speech != null && !session.busy)
+                  session.say(Lex.at(session.language, Lex.EXPIRE), false);
+                else if (visible != null && !visible.speaking && !visible.cueBusy)
+                  visible.cue(Lex.at(visible.language, Lex.EXPIRE), visible.lang(), false);
+              },
+              1770000);
         main.postDelayed(this::finishSession, 30 * 60 * 1000L);
       }
     } catch (RuntimeException e) {

@@ -455,7 +455,65 @@ public final class MainActivity extends Activity implements Capture.Sink {
   final TapSwitch tapSwitch = new TapSwitch(this);
   boolean startedByTaps;
 
+  Talk talk;
+
+  boolean talking() {
+    return talk != null && talk.active;
+  }
+
+  void discardTalk() {
+    if (talk != null && (talk.active || talk.expires != 0 || talk.busy)) talk.close();
+    talk = null;
+  }
+
+  Talk session() {
+    if (talk == null) talk = new Talk(this);
+    return talk;
+  }
+
+  String shortcutLabel(int id) {
+    return id < 6 ? words[id] : Lex.label(prefs, language, id);
+  }
+
+  void editConcept() {
+    String[] items = new String[8];
+    for (int i = 0; i < 8; i++) items[i] = (i + 1) + "   " + Lex.custom(prefs, language, i);
+    new AlertDialog.Builder(this)
+        .setTitle("My words · " + LANGS[language])
+        .setItems(
+            items,
+            (d, i) -> {
+              android.widget.EditText field = new android.widget.EditText(this);
+              field.setSingleLine();
+              field.setFilters(
+                  new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(24)});
+              field.setText(Lex.custom(prefs, language, i));
+              new AlertDialog.Builder(this)
+                  .setTitle("Name or object · blank to remove")
+                  .setView(field)
+                  .setPositiveButton(
+                      "Save",
+                      (dlg, n) -> {
+                        String v = field.getText().toString().trim();
+                        if (v.equals(Lex.custom(prefs, language, i))) return;
+                        android.content.SharedPreferences.Editor ed = prefs.edit();
+                        for (String k : prefs.getAll().keySet())
+                          if (k.startsWith("rhythm.")
+                              && k.matches(".*[.]" + lang() + "(_b[12]_)?[.]" + (100 + i)))
+                            ed.remove(k);
+                        if (v.isEmpty()) ed.remove(Lex.key(language, i));
+                        else ed.putString(Lex.key(language, i), v);
+                        ed.apply();
+                        show(2);
+                      })
+                  .setNegativeButton("Cancel", null)
+                  .show();
+            })
+        .show();
+  }
+
   void show(int p) {
+    if (p != 0 || talking() || talk != null && talk.expires == 0) discardTalk();
     if (chat.active) chat.close();
     tapSwitch.stop();
     if (control.active) control.close();
@@ -477,6 +535,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
     cueDue = now() + 750;
     rhythm.reset();
     if (mode == 3) rhythm.configure(bank());
+    else if (mode == 5 && p == 0) rhythm.configure(session().bank);
     care.banner = null;
     care.withdrawButton = null;
     testing = false;
@@ -507,7 +566,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
               i == page ? RUST : MUTED,
               () -> {
                 if (n == page) {
-                  if (control.active || chat.active) show(0);
+                  if (control.active || chat.active || talking()) show(0);
                   return;
                 }
                 if (phase == LEARN || phase == BASE) {
@@ -644,6 +703,18 @@ public final class MainActivity extends Activity implements Capture.Sink {
       care.withdrawButton.setVisibility(
           care.waiting && !care.withdrawing ? View.VISIBLE : View.GONE);
     }
+    if (mode == 5 && phase == LISTEN) {
+      add(
+          body,
+          button(
+              Lex.at(language, Lex.TOPIC),
+              INK,
+              WHITE,
+              () -> {
+                if (!speaking && !cueBusy && rhythm.learning < 0) session().start(-1);
+              }),
+          8);
+    }
     chat.entry = add(body, button(chat.label(), PALE, RUST, chat::open), 8);
     if (tapSwitch.enabled()) {
       if (model == null || !model.paired)
@@ -746,7 +817,11 @@ public final class MainActivity extends Activity implements Capture.Sink {
                 + "  •  "
                 + (mode == 2
                     ? "Audio"
-                    : mode == 3 ? "Rhythm" : mode == 4 ? "Pinned" : quick ? "2 / 3 taps" : "Scan"),
+                    : mode == 5
+                        ? "Talk"
+                        : mode == 3
+                            ? "Rhythm"
+                            : mode == 4 ? "Pinned" : quick ? "2 / 3 taps" : "Scan"),
             13,
             RUST,
             true));
@@ -801,6 +876,24 @@ public final class MainActivity extends Activity implements Capture.Sink {
           tools,
           background ? "End screen-off session" : "Listen with screen off · 30 min",
           this::toggleBackground);
+      if (mode == 5) {
+        option(
+            tools,
+            "Start a conversation",
+            () -> {
+              if (!speaking && rhythm.learning < 0 && !cueBusy) session().start(-1);
+            });
+        for (int id : Lex.ids(prefs, language))
+          if (prefs.contains(rhythmKey(id)))
+            option(
+                tools,
+                shortcutLabel(id) + " · Remove shortcut",
+                () -> {
+                  prefs.edit().remove(rhythmKey(id)).apply();
+                  discardTalk();
+                  show(0);
+                });
+      }
       option(tools, "Teach a rhythm", this::teach);
       option(
           tools,
@@ -874,7 +967,9 @@ public final class MainActivity extends Activity implements Capture.Sink {
                   fastSend()
                       ? "Move once for your pinned phrase. Move again within three seconds to"
                           + " cancel."
-                      : "Move once for your pinned phrase and again to confirm."
+                      : "Move once for your pinned phrase and again to confirm.",
+                  "Move once to begin. After each choice, wait for the tone and move once to"
+                      + " select."
                 }
                 [mode]
             + " Wait to cancel.");
@@ -889,7 +984,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void render() {
-    if (control.active || chat.active) return;
+    if (control.active || chat.active || talking()) return;
     if (page >= 2 || story) return;
     long t = now();
     if (page == 1) {
@@ -924,7 +1019,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
       pct = n * 1000 / total();
     } else if (rhythm.learning >= 0) {
       a = "EXAMPLES SAVED   ·   " + rhythm.takes.size() + " / 3";
-      b = words[rhythm.learning];
+      b = shortcutLabel(rhythm.learning);
       c = t < next ? "Wait for Ready…" : rhythm.progress();
       pct =
           (rhythm.takes.size() * rhythm.target + rhythm.times.size()) * 1000 / (3 * rhythm.target);
@@ -982,6 +1077,11 @@ public final class MainActivity extends Activity implements Capture.Sink {
             fastSend()
                 ? "Quick Send · Move once to start a 3-second countdown."
                 : "Move once to preview. Move again to confirm, or wait to cancel.";
+        pct = 0;
+      }
+      if (mode == 5) {
+        b = "Start a conversation";
+        c = "Move once or use a saved shortcut. Wait for the tone before choosing.";
         pct = 0;
       }
       if (mode == 3) {
@@ -1151,6 +1251,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void stopListening() {
+    discardTalk();
     startedByTaps = false;
     tapSwitch.stop();
     choosingRhythm = false;
@@ -1263,6 +1364,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
     if (page == 1) {
       if (testing && e.time >= begin && e.time < end) recordEvent(e, v, now() - e.time);
     } else if (page == 0 && v.accepted) {
+      if (talking()) {
+        talk.tap(e.time);
+        return;
+      }
       if (chat.active) {
         chat.tap(e.time);
         return;
@@ -1285,6 +1390,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
       Feedback.play(this, mic, 0, haptic());
     if (story) {
       nextPage();
+      return;
+    }
+    if (mode == 5 && rhythm.learning < 0) {
+      if (!talking()) session().idle(rhythm, e.time);
       return;
     }
     if (rhythm.learning >= 0 || mode == 3) {
@@ -1407,8 +1516,9 @@ public final class MainActivity extends Activity implements Capture.Sink {
               failure("Motion signal lost. Check placement or select microphone only.");
           }
           if (page == 2) chat.refresh();
+          if (talk != null) talk.tick();
           if (chat.active) chat.tick();
-          else if (page == 0) {
+          else if (!talking() && page == 0) {
             int old = choice.pending;
             outcome(choice.update(now()));
             if (quick && old < 0 && choice.pending >= 0 && mic != null && voice && background)
@@ -1519,7 +1629,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   @Override
   public void onBackPressed() {
-    if (control.active || chat.active) {
+    if (control.active || chat.active || talking()) {
       show(0);
       return;
     }
@@ -1845,7 +1955,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
             + value(model.background)
             + ","
             + value(model.tapMedian)
-            + ",2.0,"
+            + ",2.1,"
             + MOVES[movement]
             + ","
             + model.positives
@@ -2036,7 +2146,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   void settings() {
     text(body, "Settings", 26, INK, true, 10);
-    info(body, "TapVoice 2.0   ·   Listening pauses here.");
+    info(body, "TapVoice 2.1 RC1   ·   Listening pauses here.");
     chat.settings();
     LinearLayout general = panel(WHITE);
     text(general, "Communication", 18, INK, true, 0);
@@ -2124,6 +2234,20 @@ public final class MainActivity extends Activity implements Capture.Sink {
         general,
         "Mode   ·   " + MODES[mode],
         () -> picker("Table input", MODES, mode, this::setMode));
+    if (mode == 5) {
+      option(general, "My words · Edit names and objects", this::editConcept);
+      option(
+          general,
+          "Rhythm shortcuts · " + (prefs.getBoolean("shortcuts", true) ? "On" : "Off"),
+          () -> {
+            prefs.edit().putBoolean("shortcuts", !prefs.getBoolean("shortcuts", true)).apply();
+            show(2);
+          });
+      info(
+          general,
+          "One movement opens the menu. Move after the tone to choose, then confirm after the"
+              + " preview. Set up shortcuts in Speak → Listening tools.");
+    }
     option(general, "Board   ·   " + BOARDS[board], this::boardPicker);
     if (mode == 4) {
       option(
@@ -2168,7 +2292,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
           show(2);
         });
     String[] speeds = {"1.6 seconds", "2.6 seconds", "4 seconds", "6 seconds"};
-    if (mode == 0 || mode == 2)
+    if (mode == 0 || mode == 2 || mode == 5)
       option(
           general,
           "Time per phrase   ·   " + speeds[speedIndex],
@@ -2191,6 +2315,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
         general,
         voice ? "Speech   ·   On" : "Speech   ·   Off",
         () -> {
+          if (mode == 5 && voice) {
+            toast("Spoken menus need speech. Choose another mode to disable voice.");
+            return;
+          }
           voice = !voice;
           prefs.edit().putBoolean("voice", voice).apply();
           show(2);
@@ -2262,7 +2390,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
           for (String key : prefs.getAll().keySet())
             if (key.startsWith("rhythm." + profileKey() + ".")) {
               String suffix = key.substring(("rhythm." + profileKey() + ".").length());
-              if (suffix.matches("[a-z]{2}(_b[12]_)?[.][0-5]")) erase.remove(key);
+              if (suffix.matches("[a-z]{2}(_b[12]_)?[.][0-9]{1,3}")) erase.remove(key);
             }
           erase.apply();
           reason = "";
@@ -2327,7 +2455,12 @@ public final class MainActivity extends Activity implements Capture.Sink {
     "Fingertip", "Knuckle", "Wrist", "Elbow", "Side of hand", "Custom"
   };
   static final String[] MODES = {
-    "Visual scan", "Two or three taps", "Eyes-free scan", "My rhythms", "Pinned phrase"
+    "Visual scan",
+    "Two or three taps",
+    "Eyes-free scan",
+    "My rhythms",
+    "Pinned phrase",
+    "Start a conversation"
   };
   int movement, mode, cueIndex = -1;
   boolean shortSetup, background, cueBusy;
@@ -2353,7 +2486,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   void setMode(int n) {
     mode = n;
     quick = n == 1;
-    if (n == 2) voice = true;
+    if (n == 2 || n == 5) voice = true;
     prefs.edit().putInt("mode", mode).putBoolean("quick", quick).putBoolean("voice", voice).apply();
   }
 
@@ -2597,10 +2730,16 @@ public final class MainActivity extends Activity implements Capture.Sink {
       speech.stop();
       cueBusy = false;
     }
-    String[] opts = words.clone();
-    double[][] b = bank();
-    for (int i = 0; i < 6; i++)
-      if (b[i].length > 0) opts[i] += "   ·   " + (b[i].length + 1) + " moves";
+    java.util.List<Integer> ids = Lex.ids(prefs, language);
+    String[] opts = new String[mode == 5 ? ids.size() : 6];
+    for (int n = 0; n < opts.length; n++) {
+      int id = ids.get(n);
+      int count = Rhythm.decode(prefs.getString(rhythmKey(id), "")).length;
+      opts[n] =
+          (mode != 5 ? "" : id < 6 ? "Phrase · " : id < 20 ? "Topic · " : "Word · ")
+              + shortcutLabel(id)
+              + (count > 0 ? " · " + (count + 1) + " moves" : "");
+    }
     choice.clear(now());
     choosingRhythm = true;
     rhythm.reset();
@@ -2608,12 +2747,12 @@ public final class MainActivity extends Activity implements Capture.Sink {
     mic.ignoreBefore = Long.MAX_VALUE;
     new AlertDialog.Builder(this)
         .setOnCancelListener(d -> finishPicker())
-        .setTitle("Choose a phrase to teach")
+        .setTitle(mode == 5 ? "Choose a shortcut" : "Choose a phrase to teach")
         .setItems(
             opts,
             (d, i) -> {
               if (mic == null) return;
-              chooseRhythmLength(i);
+              chooseRhythmLength(ids.get(i));
             })
         .show();
   }
@@ -2626,13 +2765,13 @@ public final class MainActivity extends Activity implements Capture.Sink {
       next = now() + 400;
       mic.ignoreBefore = next;
       cueDue = next + 200;
-      if (rhythm.learning < 0) rhythm.configure(bank());
+      if (rhythm.learning < 0) rhythm.configure(mode == 5 ? session().bank : bank());
     }
   }
 
   void chooseRhythmLength(int i) {
     new AlertDialog.Builder(this)
-        .setTitle("How many taps for “" + words[i] + "”?")
+        .setTitle("How many taps for “" + shortcutLabel(i) + "”?")
         .setItems(
             new String[] {"2 taps", "3 taps", "4 taps", "5 taps", "6 taps"},
             (d, n) -> {
@@ -2668,18 +2807,23 @@ public final class MainActivity extends Activity implements Capture.Sink {
       feedback = "Saved example " + rhythm.takes.size() + " of 3";
       if (rhythm.takes.size() < 3) return;
       double[] pattern = rhythm.average();
-      double[][] b = bank();
       int i = rhythm.learning;
-      for (int j = 0; j < 6; j++)
-        if (i != j && Rhythm.overlap(pattern, b[j])) {
+      if (tapSwitch.enabled() && Talk.reserved(pattern)) {
+        rhythm.takes.clear();
+        feedback = "Four rapid taps switch the mic. Try another rhythm.";
+        return;
+      }
+      for (int j : Lex.ids(prefs, language))
+        if (i != j && Rhythm.overlap(pattern, Rhythm.decode(prefs.getString(rhythmKey(j), "")))) {
           rhythm.takes.clear();
-          feedback = "Too close to " + words[j] + ". Try a different count.";
+          feedback = "Too close to " + shortcutLabel(j) + ". Try a different count.";
           return;
         }
       prefs.edit().putString(rhythmKey(i), Rhythm.encode(pattern)).apply();
-      setMode(3);
+      setMode(mode == 5 ? 5 : 3);
+      discardTalk();
       show(0);
-      feedback = "Saved 3/3 · " + (pattern.length + 1) + " taps for " + words[i];
+      feedback = "Saved 3/3 · " + (pattern.length + 1) + " taps for " + shortcutLabel(i);
       return;
     }
     int i = Rhythm.match(x, bank());
@@ -2785,6 +2929,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
       if (rhythm.due(now())) finishRhythm();
       return;
     }
+    if (mode == 5 && rhythm.due(now())) session().group(rhythm);
     if (mode == 2 && choice.pending < 0 && now() >= cueDue + 160) {
       if (!voice) {
         failure("Enable speech to use eyes-free scan.");

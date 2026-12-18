@@ -7,6 +7,7 @@ import java.util.Arrays;
 final class ScreenSession implements Capture.Sink, Runnable {
   final ListeningService service;
   final Choice choice = new Choice();
+  Talk talk;
   final Rhythm group = new Rhythm();
   Capture mic;
   CareLink link;
@@ -40,7 +41,7 @@ final class ScreenSession implements Capture.Sink, Runnable {
     choice.duration = a.choice.duration;
     choice.clear(Capture.time());
     group.reset();
-    group.configure(bank);
+    group.configure(mode == 5 ? a.session().bank : bank);
     index = -1;
     due = Capture.time() + 1100;
     a.choice.clear(a.now());
@@ -65,6 +66,11 @@ final class ScreenSession implements Capture.Sink, Runnable {
       mic.ignoreBefore = Capture.time() + 500;
       speech = new Speech(service, () -> {});
       busy = false;
+      if (mode == 5) {
+        talk = a.session();
+        a.talk = null;
+        talk.transfer(null, this);
+      }
       run();
       service.main.postDelayed(
           () -> {
@@ -111,6 +117,11 @@ final class ScreenSession implements Capture.Sink, Runnable {
     }
     a.background = true;
     a.show(service.receiver ? 3 : 0);
+    if (talk != null) {
+      a.talk = talk;
+      talk = null;
+      a.talk.transfer(a, null);
+    }
   }
 
   void event(String type, String text) {
@@ -138,6 +149,12 @@ final class ScreenSession implements Capture.Sink, Runnable {
         delivered = true;
         status = "Delivered · Awaiting a reply";
         break;
+      case "custom":
+        waiting = withdrawing = delivered = false;
+        outgoing = "";
+        announcement = Lex.at(language, Lex.CARE) + " " + text;
+        status = announcement;
+        break;
       case "ack":
         waiting = withdrawing = delivered = false;
         outgoing = "";
@@ -155,6 +172,7 @@ final class ScreenSession implements Capture.Sink, Runnable {
         else announcement = status;
         break;
     }
+    if (talk != null && talk.event(type, text)) announcement = "";
   }
 
   public void failure(String reason) {
@@ -201,6 +219,11 @@ final class ScreenSession implements Capture.Sink, Runnable {
 
   public void sound(Detector.Sample e) {
     if (!away || busy || !model.predict(e, fused).accepted) return;
+    if (talk != null) {
+      if (talk.active) talk.tap(e.time);
+      else if (speech.ready) talk.idle(group, e.time);
+      return;
+    }
     if (choice.scheduled) {
       choice.clear(Capture.time());
       Feedback.play(service, mic, 3, haptic);
@@ -224,7 +247,11 @@ final class ScreenSession implements Capture.Sink, Runnable {
       return;
     }
     long t = Capture.time();
-    if (!busy && speech.ready) {
+    if (talk != null) {
+      talk.tick();
+      if (!talk.active && group.due(t) && speech.ready) talk.group(group);
+    }
+    if (!busy && speech.ready && (talk == null || !talk.active)) {
       int old = choice.pending;
       int n = choice.update(t);
       if (n >= 0 || old < 0 && choice.pending >= 0) result(n);
@@ -244,6 +271,10 @@ final class ScreenSession implements Capture.Sink, Runnable {
   }
 
   void close() {
+    if (talk != null) {
+      talk.close();
+      talk = null;
+    }
     away = false;
     if (mic != null) mic.stop();
     if (link != null) {

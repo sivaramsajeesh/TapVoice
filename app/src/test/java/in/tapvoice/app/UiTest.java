@@ -664,4 +664,203 @@ public class UiTest {
     snap(a, "compose");
     ctl.pause().stop().destroy();
   }
+
+  private MainActivity independent() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.model = new Detector.Model(new CoreTest().training());
+    a.mic = new Capture(a, a, false);
+    a.setMode(5);
+    a.listen();
+    a.show(0);
+    return a;
+  }
+
+  private void move(Talk t, String name) {
+    int n = t.labels.indexOf(name);
+    assertTrue(name + " missing from " + t.labels, n >= 0);
+    t.index = n;
+    t.quiet = false;
+    t.tap(t.open);
+  }
+
+  @Test
+  public void independentConversation() throws Exception {
+    MainActivity a = independent();
+    Talk t = a.talk;
+    t.idle(a.rhythm, a.now());
+    assertTrue(t.active);
+    move(t, "Food and drinks");
+    move(t, "Water");
+    snap(a, "independent");
+    move(t, "Add a detail");
+    move(t, "Cold");
+    assertEquals("Water Cold", Lex.exact(t.bits));
+    move(t, "Undo last word");
+    assertEquals("Water", Lex.exact(t.bits));
+    move(t, "Add a detail");
+    move(t, "Cold");
+    move(t, "Please bring me cold water.");
+    assertTrue(t.history.isEmpty());
+    assertFalse(a.care.waiting);
+    t.end = -1000;
+    t.open = 0;
+    t.tick();
+    assertEquals("", t.pending);
+    assertTrue(t.history.isEmpty());
+    move(t, "Please bring me cold water.");
+    t.quiet = false;
+    t.tap(t.open - 1);
+    assertTrue(t.history.isEmpty());
+    t.tap(t.open);
+    assertEquals("Please bring me cold water.", t.history.get(0));
+    assertTrue(t.labels.contains("Thank you"));
+    move(t, "New topic");
+    move(t, "Spell something");
+    move(t, "U V W X Y Z");
+    move(t, "W");
+    move(t, "A B C D E");
+    move(t, "A");
+    assertTrue(t.labels.contains("Water"));
+    move(t, "Water");
+    move(t, "Use spelling");
+    assertEquals("WATER", t.bits.get(0));
+    move(t, "Finish");
+    assertFalse(t.active);
+    assertTrue(t.history.isEmpty());
+  }
+
+  @Test
+  public void independentShortcutsAndBackups() throws Exception {
+    MainActivity a = independent();
+    a.discardTalk();
+    a.prefs
+        .edit()
+        .putString(a.rhythmKey(20), "360")
+        .putString(a.rhythmKey(7), "310,300")
+        .putString("concept.0.2", "Amma")
+        .apply();
+    a.show(0);
+    Talk t = a.talk;
+    t.idle(a.rhythm, 1000);
+    assertFalse(t.active);
+    t.idle(a.rhythm, 1360);
+    t.group(a.rhythm);
+    assertEquals(20, t.base);
+    t.leave(false);
+    t.open = 0;
+    t.idle(a.rhythm, 1000);
+    t.idle(a.rhythm, 1310);
+    t.idle(a.rhythm, 1610);
+    t.group(a.rhythm);
+    assertEquals(1, t.topic);
+    org.json.JSONObject data = Backup.export(a.prefs);
+    assertEquals(2, data.getInt("tapvoice"));
+    assertEquals("Amma", Backup.validate(data).get("concept.0.2"));
+    assertEquals("360", Backup.validate(data).get(a.rhythmKey(20)));
+    data.getJSONObject("settings").put(a.rhythmKey(21), "350");
+    try {
+      Backup.validate(data);
+      fail();
+    } catch (java.io.IOException expected) {
+    }
+    assertEquals(
+        3,
+        Backup.validate(
+                new org.json.JSONObject()
+                    .put("tapvoice", 1)
+                    .put("settings", new org.json.JSONObject().put("mode", 3)))
+            .get("mode"));
+  }
+
+  @Test
+  public void handoffRetainsThoughtAndRevokesPreview() {
+    MainActivity a = independent();
+    Talk t = a.talk;
+    t.start(20);
+    move(t, "Add a detail");
+    move(t, "Cold");
+    move(t, t.labels.get(0));
+    assertFalse(t.pending.isEmpty());
+    ListeningService service = Robolectric.buildService(ListeningService.class).create().get();
+    ScreenSession session = new ScreenSession(service);
+    session.take(a);
+    assertNull(a.talk);
+    assertSame(t, session.talk);
+    assertNull(t.ui);
+    assertEquals("", t.pending);
+    assertTrue(t.history.isEmpty());
+    MainActivity b = Robolectric.buildActivity(MainActivity.class).setup().get();
+    b.setMode(5);
+    session.restore(b);
+    assertSame(t, b.talk);
+    assertEquals("Water Cold", Lex.exact(t.bits));
+    assertTrue(t.history.isEmpty());
+  }
+
+  @Test
+  public void independentTimeoutAndResume() {
+    MainActivity a = independent();
+    Talk t = a.talk;
+    t.start(30);
+    t.thinking = true;
+    t.limit = -1;
+    t.tick();
+    assertFalse(t.thinking);
+    assertTrue(t.labels.contains("Please adjust my pillow."));
+    for (int k = 0; k < 2; k++) {
+      t.index = t.labels.size() - 1;
+      t.end = -1000;
+      t.open = 0;
+      t.tick();
+    }
+    assertFalse(t.active);
+    assertTrue(t.expires > t.now());
+    t.start(-1);
+    assertEquals("Pillow", t.bits.get(0));
+    t.leave(true);
+    t.expires = -1;
+    t.tick();
+    assertTrue(t.bits.isEmpty());
+  }
+
+  @Test
+  public void deliveredIsNotCaregiverAcknowledgement() {
+    MainActivity a = independent();
+    Talk t = a.talk;
+    t.start(20);
+    t.waitingReply = true;
+    a.care.waiting = true;
+    a.care.event("delivered", "Delivered");
+    assertTrue(t.waitingReply);
+    assertFalse(t.follow);
+    a.care.event("custom", "At noon");
+    assertFalse(t.waitingReply);
+    assertTrue(t.follow);
+    assertEquals("Your caregiver says At noon", t.last);
+    assertTrue(t.labels.contains("Thank you"));
+    assertFalse(t.event("custom", "stale"));
+    assertEquals("Your caregiver says At noon", t.last);
+  }
+
+  @Test
+  public void independentTrainingRejectsConflicts() {
+    MainActivity a = independent();
+    a.prefs.edit().putString(a.rhythmKey(20), "350").apply();
+    a.rhythm.begin(7, 2);
+    for (int i = 0; i < 3; i++) {
+      a.rhythm.add(500);
+      a.rhythm.add(860);
+      a.finishRhythm();
+    }
+    assertFalse(a.prefs.contains(a.rhythmKey(7)));
+    assertTrue(a.feedback.contains("Water"));
+    a.prefs.edit().putBoolean("tapSwitch", true).apply();
+    a.rhythm.begin(7, 4);
+    for (int i = 0; i < 3; i++) {
+      for (int j = 1; j < 5; j++) a.rhythm.add(j * 300);
+      a.finishRhythm();
+    }
+    assertFalse(a.prefs.contains(a.rhythmKey(7)));
+    assertTrue(a.feedback.contains("rapid"));
+  }
 }

@@ -75,7 +75,7 @@ final class LocalModel implements ServiceConnection {
                             : "checksum".equals(e.getMessage())
                                 ? "Incorrect model file. Use the exact Q4_K_M download."
                                 : "Install failed. Check connection or import the verified GGUF"
-                                      + " file.";
+                                    + " file.";
               } finally {
                 temp.delete();
                 if (wake.isHeld()) wake.release();
@@ -104,9 +104,10 @@ final class LocalModel implements ServiceConnection {
     throw new IOException();
   }
 
-  final MainActivity a;
+  final Context a;
+  final Handler handler = new Handler(Looper.getMainLooper());
 
-  LocalModel(MainActivity a) {
+  LocalModel(Context a) {
     this.a = a;
   }
 
@@ -127,6 +128,10 @@ final class LocalModel implements ServiceConnection {
   final Runnable idle = this::close;
 
   void request(String system, String input, Result callback) {
+    request(system, input, 144, callback);
+  }
+
+  void request(String system, String input, int budget, Result callback) {
     if (!ready() || listener != null) {
       callback.show("");
       return;
@@ -135,6 +140,7 @@ final class LocalModel implements ServiceConnection {
     int id = ++serial;
     pending = Message.obtain(null, 1, id, 0);
     pending.getData().putString("input", input);
+    pending.getData().putInt("budget", budget);
     pending.getData().putString("system", system);
     pending.replyTo =
         new Messenger(
@@ -144,14 +150,14 @@ final class LocalModel implements ServiceConnection {
                   if (m.arg1 == serial && listener != null) {
                     Result fn = listener;
                     listener = null;
-                    a.handler.removeCallbacks(timeout);
-                    a.handler.postDelayed(idle, 60000);
+                    handler.removeCallbacks(timeout);
+                    handler.postDelayed(idle, 60000);
                     fn.show(m.getData().getString("output", ""));
                   }
                   return true;
                 }));
-    a.handler.removeCallbacks(idle);
-    a.handler.postDelayed(timeout, 90000);
+    handler.removeCallbacks(idle);
+    handler.postDelayed(timeout, 90000);
     try {
       if (remote != null) send();
       else if (!bound) {
@@ -198,8 +204,8 @@ final class LocalModel implements ServiceConnection {
     serial++;
     listener = null;
     pending = null;
-    a.handler.removeCallbacks(timeout);
-    a.handler.removeCallbacks(idle);
+    handler.removeCallbacks(timeout);
+    handler.removeCallbacks(idle);
     if (bound) a.unbindService(this);
     bound = false;
     remote = null;

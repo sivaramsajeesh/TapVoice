@@ -273,6 +273,13 @@ final class Care {
       } catch (Exception ignored) {
       }
     }
+    if (type.equals("custom")) {
+      clearRequest();
+      replyIndex = a.language;
+      announcement = Lex.at(a.language, Lex.CARE) + " " + msg;
+      status = "Caregiver · " + msg;
+      log("Caregiver replied");
+    }
     if (type.equals("ack")) {
       clearRequest();
       replyIndex = Arrays.asList(CareLink.REPLIES).indexOf(msg);
@@ -294,6 +301,10 @@ final class Care {
       code = "";
       session++;
       if (a.mic == null) a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+    if (a.talk != null && a.talk.event(type, msg)) {
+      announcement = "";
+      replyIndex = -1;
     }
     update();
   }
@@ -451,7 +462,7 @@ final class Care {
                     new AlertDialog.Builder(a)
                         .setTitle("Connect to " + peers.get(n - 1).getName() + "?")
                         .setMessage(
-                            "Use TapVoice 2.0 or later on both phones. Sent phrases will be"
+                            "Use TapVoice 2.1 on both phones. Sent phrases will be"
                                 + " shared.")
                         .setView(key)
                         .setNegativeButton("Cancel", null)
@@ -527,6 +538,7 @@ final class Care {
           }
         } else if (!incoming.isEmpty()) {
           a.text(card, incoming, 27, WHITE, true, 12);
+          a.add(card, a.button("Write or dictate reply", APRICOT, INK, a.chat::customReply), 9);
           a.add(card, a.button("Translate for me", WHITE, INK, a.chat::translateIncoming), 8);
           for (int k = 0; k < CareLink.REPLIES.length; k++) {
             int index = k;
@@ -586,7 +598,7 @@ final class Care {
             + " personal reply.");
     a.info(
         help,
-        "Use version 2.0 on both phones. One request at a time. Later phrases stay local until a"
+        "Use version 2.1 on both phones. One request at a time. Later phrases stay local until a"
             + " reply. For routine requests only. Use another method for urgent needs.");
     if (!history.isEmpty()) {
       LinearLayout h = a.panel(WHITE);

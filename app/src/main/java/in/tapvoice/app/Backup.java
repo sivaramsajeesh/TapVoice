@@ -10,7 +10,7 @@ import org.json.*;
 final class Backup {
   static final String BOARD = "(en|hi|ml|ta)(_b[12]_)?";
   static final String RH =
-      "rhythm\\.profile\\.(Desk|Counter|Other|Tray)(\\.[1-5])?\\." + BOARD + "\\.[0-5]";
+      "rhythm\\.profile\\.(Desk|Counter|Other|Tray)(\\.[1-5])?\\." + BOARD + "\\.[0-9]{1,3}";
 
   static boolean allowed(String k) {
     return k.matches(
@@ -19,7 +19,7 @@ final class Backup {
             + BOARD
             + "|"
             + RH
-            + "|large|voice|paired|shortSetup|haptic|fastSend|mode|board|lang|speed|window|movement|timerPattern");
+            + "|concept[.][0-3][.][0-7]|shortcuts|learnChoices|large|voice|paired|shortSetup|haptic|fastSend|mode|board|lang|speed|window|movement|timerPattern");
   }
 
   static JSONObject export(SharedPreferences p) throws Exception {
@@ -27,12 +27,13 @@ final class Backup {
     for (Map.Entry<String, ?> entry : p.getAll().entrySet())
       if (allowed(entry.getKey())) data.put(entry.getKey(), entry.getValue());
     if (data.length() == 0) data.put("board", 0);
-    return new JSONObject().put("tapvoice", 1).put("settings", data);
+    return new JSONObject().put("tapvoice", 2).put("settings", data);
   }
 
   static Map<String, Object> validate(JSONObject root) throws Exception {
-    if (!Integer.valueOf(1).equals(root.get("tapvoice")) || root.length() != 2)
-      throw new IOException();
+    if (!Integer.valueOf(2).equals(root.get("tapvoice"))
+            && !Integer.valueOf(1).equals(root.get("tapvoice"))
+        || root.length() != 2) throw new IOException();
     JSONObject data = root.getJSONObject("settings");
     Map<String, Object> values = new HashMap<>();
     for (Iterator<String> it = data.keys(); it.hasNext(); ) {
@@ -40,7 +41,9 @@ final class Backup {
       Object v = data.get(k);
       boolean ok = false;
       if (!allowed(k)) throw new IOException();
-      if (k.matches(BOARD + "[0-5]"))
+      if (k.startsWith("concept."))
+        ok = v instanceof String && !v.toString().trim().isEmpty() && v.toString().length() <= 24;
+      else if (k.matches(BOARD + "[0-5]"))
         ok = v instanceof String && !v.toString().trim().isEmpty() && v.toString().length() <= 60;
       else if (k.matches(RH) || k.equals("timerPattern")) {
         if (!(v instanceof String) || !v.toString().matches("[0-9]{3,4}(,[0-9]{3,4}){0,4}"))
@@ -51,7 +54,9 @@ final class Backup {
             throw new IOException();
         if (k.equals("timerPattern")) ok = x.length >= 3;
         else {
-          String prefix = k.substring(0, k.length() - 1);
+          String prefix = k.substring(0, k.lastIndexOf(".") + 1);
+          int id = Integer.parseInt(k.substring(prefix.length()));
+          if (!Lex.valid(id) || !k.equals(prefix + id)) throw new IOException();
           for (String other : values.keySet())
             if (other.startsWith(prefix)) {
               double[] y = Rhythm.decode(values.get(other).toString());
@@ -62,7 +67,7 @@ final class Backup {
       } else if (k.matches("pin\\..*|lang|board|window|movement|mode|speed")) {
         int max =
             k.equals("mode")
-                ? 4
+                ? 5
                 : k.equals("board") ? 2 : k.startsWith("pin.") || k.equals("movement") ? 5 : 3;
         ok = v instanceof Integer && (int) v >= 0 && (int) v <= max;
       } else ok = v instanceof Boolean;
@@ -110,7 +115,7 @@ final class Backup {
                 Map<String, Object> values = validate(new JSONObject(b.toString("UTF-8")));
                 int phrases = 0, rhythms = 0;
                 for (String k : values.keySet()) {
-                  if (k.matches(BOARD + "[0-5]")) phrases++;
+                  if (k.startsWith("concept.") || k.matches(BOARD + "[0-5]")) phrases++;
                   if (k.matches(RH)) rhythms++;
                 }
                 String msg =
