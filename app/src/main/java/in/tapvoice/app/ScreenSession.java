@@ -87,6 +87,11 @@ final class ScreenSession implements Capture.Sink, Runnable {
     c.waiting = waiting;
     c.withdrawing = withdrawing;
     c.delivered = delivered;
+    if (!announcement.isEmpty()) {
+      c.announcement = announcement;
+      c.replyIndex = Arrays.asList(Care.SPOKEN_REPLIES[language]).indexOf(announcement);
+      announcement = "";
+    }
     Care.Relay.route(link, c::event);
     link = null;
     if (service.receiver)
@@ -130,8 +135,8 @@ final class ScreenSession implements Capture.Sink, Runnable {
         waiting = withdrawing = delivered = false;
         outgoing = "";
         int n = Arrays.asList(CareLink.REPLIES).indexOf(text);
-        announcement = Care.LOCAL_REPLIES[language][n];
-        status = "Caregiver · " + announcement;
+        announcement = Care.SPOKEN_REPLIES[language][n];
+        status = "Caregiver · " + Care.LOCAL_REPLIES[language][n];
         break;
       case "lost":
         status = waiting ? "Disconnected · No acknowledgement" : "Disconnected";

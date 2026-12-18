@@ -30,6 +30,52 @@ final class CareLink implements Closeable {
   volatile long lastRead;
 
   final String code;
+
+  static String pin() {
+    return String.format(Locale.ROOT, "%05d", random.nextInt(100000));
+  }
+
+  static boolean validPin(String digits) {
+    return digits != null && digits.matches("[0-9]{5}");
+  }
+
+  private volatile String bluetoothError =
+      "Bluetooth could not connect. Pair both phones in Android Settings, then start Receive"
+          + " first.";
+  private byte[] radioKey;
+
+  // Only over authenticated, encrypted RFCOMM between bonded devices. One guess per listener.
+  // The short matching code is never used as the encryption key.
+  private void pairRadio(DataInputStream in) throws IOException {
+    String version = "TapVoice-BT/1";
+    bluetoothError = "Bluetooth handshake failed. Update both phones and start a fresh session.";
+    out.writeUTF(version);
+    out.flush();
+    if (!version.equals(in.readUTF())) throw new IOException();
+    String mismatch = "Bluetooth code did not match. Start Receive again for a new code.";
+    byte[] fresh = new byte[32];
+    if (host) {
+      boolean ok = code.equals(in.readUTF());
+      if (!ok) bluetoothError = mismatch;
+      out.writeBoolean(ok);
+      if (ok) {
+        random.nextBytes(fresh);
+        out.write(fresh);
+      }
+      out.flush();
+      if (!ok) throw new IOException();
+    } else {
+      out.writeUTF(code);
+      out.flush();
+      if (!in.readBoolean()) {
+        bluetoothError = mismatch;
+        throw new IOException();
+      }
+      in.readFully(fresh);
+    }
+    radioKey = fresh;
+  }
+
   final boolean host;
   final int port;
   final ExecutorService writer = Executors.newSingleThreadExecutor();
@@ -128,6 +174,7 @@ final class CareLink implements Closeable {
                 out =
                     new DataOutputStream(
                         transport == null ? socket.getOutputStream() : transport.output());
+                if (transport != null && validPin(code)) pairRadio(in);
                 String mine = token();
                 out.writeUTF(mine);
                 out.flush();
@@ -141,6 +188,7 @@ final class CareLink implements Closeable {
                 if (!read(in, recv).equals(protocol)) throw new IOException();
                 if (closed) return;
                 lastRead = System.nanoTime();
+                bluetoothError = "Bluetooth disconnected. Start a fresh session on both phones.";
                 ready = true;
                 events.event("ready", "Connected");
                 if (socket != null) socket.setSoTimeout(18000);
@@ -239,7 +287,9 @@ final class CareLink implements Closeable {
 
   SecretKey key(String salt, boolean fromHost) throws GeneralSecurityException {
     Mac h = Mac.getInstance("HmacSHA256");
-    h.init(new SecretKeySpec(code.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+    h.init(
+        new SecretKeySpec(
+            radioKey != null ? radioKey : code.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
     return new SecretKeySpec(
         Arrays.copyOf(h.doFinal((salt + fromHost).getBytes(StandardCharsets.UTF_8)), 16), "AES");
   }
@@ -326,9 +376,7 @@ final class CareLink implements Closeable {
       close();
       events.event(
           "lost",
-          transport == null
-              ? "Disconnected. Check Wi-Fi or try Bluetooth."
-              : "Bluetooth disconnected. Check pairing and try again.");
+          transport == null ? "Disconnected. Check Wi-Fi or try Bluetooth." : bluetoothError);
     }
   }
 

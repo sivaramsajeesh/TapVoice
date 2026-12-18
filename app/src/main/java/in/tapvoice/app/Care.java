@@ -42,6 +42,33 @@ final class Care {
     {"ഞാൻ വരുന്നു", "ഞാൻ കേട്ടു", "വീണ്ടും പറയൂ", "എനിക്ക് ഇപ്പോൾ വരാൻ കഴിയില്ല"},
     {"நான் வருகிறேன்", "நான் கேட்டேன்", "மீண்டும் சொல்லுங்கள்", "இப்போது என்னால் வர முடியாது"}
   };
+  static final String[][] SPOKEN_REPLIES = {
+    {
+      "Your caregiver is on the way.",
+      "Your caregiver heard you.",
+      "Your caregiver asks you to repeat your request.",
+      "Your caregiver cannot come right now."
+    },
+    {
+      "आपकी देखभाल करने वाले रास्ते में हैं।",
+      "आपकी देखभाल करने वालों ने आपकी बात सुन ली है।",
+      "आपकी देखभाल करने वालों ने आपसे फिर से कहने को कहा है।",
+      "आपकी देखभाल करने वाले अभी नहीं आ सकते।"
+    },
+    {
+      "നിങ്ങളെ പരിചരിക്കുന്നയാൾ വരുന്നു.",
+      "നിങ്ങളെ പരിചരിക്കുന്നയാൾ നിങ്ങളുടെ അഭ്യർത്ഥന കേട്ടു.",
+      "നിങ്ങളെ പരിചരിക്കുന്നയാൾ വീണ്ടും പറയാൻ ആവശ്യപ്പെടുന്നു.",
+      "നിങ്ങളെ പരിചരിക്കുന്നയാൾക്ക് ഇപ്പോൾ വരാൻ കഴിയില്ല."
+    },
+    {
+      "உங்கள் பராமரிப்பாளர் வந்து கொண்டிருக்கிறார்.",
+      "உங்கள் பராமரிப்பாளர் நீங்கள் சொன்னதைக் கேட்டார்.",
+      "உங்கள் பராமரிப்பாளர் மீண்டும் சொல்லச் சொல்கிறார்.",
+      "உங்கள் பராமரிப்பாளரால் இப்போது வர முடியாது."
+    }
+  };
+  boolean radioListening;
   int replyIndex = -1;
 
   void clearRequest() {
@@ -167,6 +194,12 @@ final class Care {
     link = new CareLink(host, secret, new Relay(), host ? 0 : endpoint.port());
     Relay.route(link, this::event);
     link.transport = radio;
+    radioListening = false;
+    if (host && radio != null) {
+      CareLink receiver = link;
+      radio.listening =
+          () -> receiver.events.event("radioListening", "Bluetooth ready · Waiting for sender");
+    }
     if (host) {
       a.getWindow()
           .addFlags(
@@ -195,6 +228,7 @@ final class Care {
 
   void event(String type, String msg) {
     status = msg;
+    if (type.equals("radioListening")) radioListening = true;
     if (type.equals("waiting") && link != null && link.server != null)
       hostIp = hostIp.split(":")[0] + ":" + link.server.getLocalPort();
     if (type.equals("lost") || type.equals("ready") && !receiving())
@@ -234,8 +268,8 @@ final class Care {
     if (type.equals("ack")) {
       clearRequest();
       replyIndex = Arrays.asList(CareLink.REPLIES).indexOf(msg);
-      announcement = replyIndex >= 0 ? LOCAL_REPLIES[a.language][replyIndex] : msg;
-      status = "Caregiver · " + announcement;
+      announcement = replyIndex >= 0 ? SPOKEN_REPLIES[a.language][replyIndex] : msg;
+      status = "Caregiver · " + (replyIndex >= 0 ? LOCAL_REPLIES[a.language][replyIndex] : msg);
       log("Caregiver acknowledged");
     }
     if (type.equals("lost")) {
@@ -396,30 +430,37 @@ final class Care {
               names,
               (d, n) -> {
                 if (n == 0) {
-                  connect(true, "Bluetooth", CareLink.token(), new Radio(adapter, null));
+                  connect(true, "Bluetooth", CareLink.pin(), new Radio(adapter, null));
                   return;
                 }
                 EditText key = new EditText(a);
-                key.setHint("Receiver’s 20-character code");
+                key.setHint("5 digits from the caregiver phone");
                 key.setSingleLine();
-                new AlertDialog.Builder(a)
-                    .setTitle("Share phrases with this device?")
-                    .setView(key)
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton(
-                        "Connect",
-                        (x, y) -> {
-                          String secret =
-                              key.getText()
-                                  .toString()
-                                  .replaceAll("[ -]", "")
-                                  .toUpperCase(Locale.ROOT);
-                          if (CareLink.validId(secret))
-                            connect(
-                                false, "Bluetooth", secret, new Radio(adapter, peers.get(n - 1)));
-                          else a.toast("Check the code and try again.");
-                        })
-                    .show();
+                key.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                key.setFilters(
+                    new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(5)});
+                AlertDialog dialog =
+                    new AlertDialog.Builder(a)
+                        .setTitle("Connect to " + peers.get(n - 1).getName() + "?")
+                        .setMessage(
+                            "Use TapVoice 1.5.2 or later on both phones. Sent phrases will be"
+                                + " shared.")
+                        .setView(key)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Connect", null)
+                        .show();
+                dialog
+                    .getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(
+                        v -> {
+                          String digits = key.getText().toString();
+                          if (!CareLink.validPin(digits)) {
+                            key.setError("Enter all five digits, including any leading zero");
+                            return;
+                          }
+                          dialog.dismiss();
+                          connect(false, "Bluetooth", digits, new Radio(adapter, peers.get(n - 1)));
+                        });
               })
           .show();
     } catch (RuntimeException e) {
@@ -459,14 +500,23 @@ final class Care {
     } else {
       if (receiving()) {
         if (!link.ready) {
-          if (link.server != null && hostIp.contains(":")) qr(card);
-          a.infoLight(
-              card,
-              "Pair within 3 minutes. Use the QR on Wi-Fi or enter the details on the other"
-                  + " phone.");
-          a.text(card, hostIp, 22, WHITE, true, 10);
-          a.text(card, code.replaceAll("(.{4})(?!$)", "$1 "), 17, APRICOT, true, 8)
-              .setTextIsSelectable(true);
+          if (link.transport != null) {
+            if (radioListening) {
+              a.infoLight(
+                  card,
+                  "Enter this code on the sending phone within 3 minutes. One attempt per code.");
+              a.text(card, code, 36, APRICOT, true, 10);
+            }
+          } else {
+            if (link.server != null && hostIp.contains(":")) qr(card);
+            a.infoLight(
+                card,
+                "Pair within 3 minutes. Use the QR on Wi-Fi or enter the details on the other"
+                    + " phone.");
+            a.text(card, hostIp, 22, WHITE, true, 10);
+            a.text(card, code.replaceAll("(.{4})(?!$)", "$1 "), 17, APRICOT, true, 8)
+                .setTextIsSelectable(true);
+          }
         } else if (!incoming.isEmpty()) {
           a.text(card, incoming, 27, WHITE, true, 12);
           for (int k = 0; k < CareLink.REPLIES.length; k++) {
@@ -525,7 +575,7 @@ final class Care {
             + " personal reply.");
     a.info(
         help,
-        "Use version 1.5 on both phones. One request at a time. Later phrases stay local until a"
+        "Use version 1.5.2 on both phones. One request at a time. Later phrases stay local until a"
             + " reply. For routine requests only. Use another method for urgent needs.");
     if (!history.isEmpty()) {
       LinearLayout h = a.panel(WHITE);

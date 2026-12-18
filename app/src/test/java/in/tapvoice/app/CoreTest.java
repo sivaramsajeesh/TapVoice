@@ -343,6 +343,11 @@ public class CoreTest {
 
   @Test
   public void encryptedTransportAdapter() throws Exception {
+    checkTransport("00412", "00412", true);
+    checkTransport("00412", "00421", false);
+  }
+
+  void checkTransport(String code, String other, boolean success) throws Exception {
     class StreamPeer implements CareLink.Transport {
       java.net.Socket socket;
 
@@ -366,16 +371,24 @@ public class CoreTest {
     }
     java.util.concurrent.BlockingQueue<String> events =
         new java.util.concurrent.LinkedBlockingQueue<>();
-    String key = CareLink.token();
+    String key = code;
     try (java.net.ServerSocket server =
             new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress());
         CareLink host = new CareLink(true, key, (t, m) -> events.add(t));
-        CareLink sender = new CareLink(false, key, (t, m) -> events.add(t))) {
+        CareLink sender = new CareLink(false, other, (t, m) -> events.add(t))) {
       sender.transport =
           new StreamPeer(new java.net.Socket(server.getInetAddress(), server.getLocalPort()));
       host.transport = new StreamPeer(server.accept());
       host.start("");
       sender.start("");
+      if (!success) {
+        for (int i = 0; i < 2; i++)
+          assertEquals("lost", events.poll(4, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(sender.ready);
+        assertFalse(host.ready);
+        assertFalse(sender.request("private"));
+        return;
+      }
       for (int i = 0; i < 2; i++)
         assertEquals("ready", events.poll(4, java.util.concurrent.TimeUnit.SECONDS));
       assertTrue(sender.request("Test message"));
@@ -406,5 +419,28 @@ public class CoreTest {
     assertEquals(0, Rhythm.match(r.take(), new double[][] {{1500}}));
     assertEquals(-1, Rhythm.match(new double[] {450}, new double[][] {{400}, {470}}));
     assertEquals(-1, Rhythm.match(new double[] {440, 460}, new double[][] {{440}}));
+  }
+
+  @Test
+  public void fiveDigitPinAndSwitch() {
+    for (int i = 0; i < 100; i++) assertTrue(CareLink.validPin(CareLink.pin()));
+    assertTrue(CareLink.validPin("00123"));
+    assertFalse(CareLink.validPin("1234"));
+    assertFalse(CareLink.validPin("012345"));
+    assertFalse(CareLink.validPin("01a45"));
+    TapSwitch.Sequence s = new TapSwitch.Sequence();
+    s.hit(1000);
+    s.hit(1030);
+    s.hit(1300);
+    s.hit(1600);
+    assertFalse(s.matches());
+    s.hit(1900);
+    assertTrue(s.matches());
+    assertFalse(s.settled(2100));
+    assertTrue(s.settled(2450));
+    s.hit(2200);
+    assertFalse(s.matches());
+    s.hit(3500);
+    assertEquals(1, s.count);
   }
 }

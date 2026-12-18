@@ -528,4 +528,67 @@ public class UiTest {
     assertEquals("I need water", a.spoken);
     ctl.pause().stop().destroy();
   }
+
+  @Test
+  public void attributedCareResponsesAndSwitchScope() {
+    org.robolectric.android.controller.ActivityController<MainActivity> ctl =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = ctl.get();
+    for (int lang = 0; lang < 4; lang++) {
+      a.language = lang;
+      for (int i = 0; i < 4; i++) {
+        a.care.event("ack", CareLink.REPLIES[i]);
+        assertEquals(Care.SPOKEN_REPLIES[lang][i], a.care.announcement);
+        assertNotEquals(Care.LOCAL_REPLIES[lang][i], a.care.announcement);
+      }
+    }
+    a.language = 0;
+    a.care.event("ack", "On my way");
+    assertEquals("Your caregiver is on the way.", a.care.announcement);
+    ListeningService service = Robolectric.buildService(ListeningService.class).create().get();
+    ScreenSession session = new ScreenSession(service);
+    session.away = true;
+    session.event("ack", "On my way");
+    assertEquals(a.care.announcement, session.announcement);
+    a.model = new Detector.Model(new CoreTest().training());
+    Shadows.shadowOf(a.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+    assertFalse(a.tapSwitch.eligible());
+    a.prefs.edit().putBoolean("tapSwitch", true).apply();
+    assertTrue(a.tapSwitch.eligible());
+    assertNull(a.mic);
+    a.show(2);
+    assertFalse(a.tapSwitch.eligible());
+    a.show(0);
+    a.background = true;
+    assertFalse(a.tapSwitch.eligible());
+    a.background = false;
+    a.mic = new Capture(a, a, false);
+    a.listen();
+    a.show(0);
+    ctl.windowFocusChanged(true);
+    a.tapSwitch.active = true;
+    a.tapSwitch.sensors = a.getSystemService(android.hardware.SensorManager.class);
+    for (int i = 0; i < 4; i++) {
+      long t = a.now() - 1600 + 300 * i;
+      a.tapSwitch.seq.hit(t);
+      assertTrue(a.tapSwitch.hold(new Detector.Sample(t, new double[8], 1)));
+    }
+    assertEquals(0, a.confirmed);
+    assertEquals(4, a.tapSwitch.held.size());
+    a.tapSwitch.tick();
+    assertNull(a.mic);
+    assertEquals(0, a.confirmed);
+    assertEquals(-1, a.choice.pending);
+    a.tapSwitch.active = true;
+    for (int i = 0; i < 4; i++) a.tapSwitch.seq.hit(a.now() - 1600 + 300 * i);
+    a.tapSwitch.tick();
+    assertNotNull(a.mic);
+    assertTrue(a.startedByTaps);
+    assertEquals(MainActivity.BASE, a.phase);
+    a.stopListening();
+    a.show(1);
+    assertFalse(a.tapSwitch.active);
+    assertTrue(a.tapSwitch.held.isEmpty());
+    ctl.pause().stop().destroy();
+  }
 }

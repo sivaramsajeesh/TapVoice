@@ -451,7 +451,11 @@ public final class MainActivity extends Activity implements Capture.Sink {
     show(0);
   }
 
+  final TapSwitch tapSwitch = new TapSwitch(this);
+  boolean startedByTaps;
+
   void show(int p) {
+    tapSwitch.stop();
     if (control.active) control.close();
     if (run.active) {
       run.stop();
@@ -637,6 +641,24 @@ public final class MainActivity extends Activity implements Capture.Sink {
       care.withdrawButton = add(body, button("Withdraw request", PALE, RUST, care::withdraw), 5);
       care.withdrawButton.setVisibility(
           care.waiting && !care.withdrawing ? View.VISIBLE : View.GONE);
+    }
+    if (tapSwitch.enabled()) {
+      if (model == null || !model.paired)
+        info(
+            body,
+            "Four-tap switch needs a profile with distinct vibrations. Train on a firm surface.");
+      else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != 0)
+        info(
+            body,
+            "Allow microphone access once using Resume listening to set up the four-tap switch.");
+      else if (!background)
+        text(
+            body,
+            "Four quick taps switch the mic on or off · Speak screen only",
+            14,
+            RUST,
+            true,
+            7);
     }
     LinearLayout hero = add(body, box(false), 10);
     hero.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -984,6 +1006,15 @@ public final class MainActivity extends Activity implements Capture.Sink {
     pickRow.setVisibility(canChange ? View.VISIBLE : View.GONE);
     boardSwitch.setVisibility(canChange ? View.VISIBLE : View.GONE);
     setupCount.setVisibility(canChange ? View.GONE : View.VISIBLE);
+    if (tapSwitch.unavailable && tapSwitch.enabled() && mic == null)
+      c = "Motion sensor unavailable. Use the microphone button.";
+    if (tapSwitch.active && !speaking && hold <= t && pending < 0) {
+      if (mic == null) {
+        b = "Mic off · Tap to start";
+        c = "Four taps on the surface, about a third of a second apart. Keep Speak open.";
+      }
+      if (tapSwitch.seq.count > 0) c = "Mic switch · " + tapSwitch.seq.count + " / 4 taps";
+    }
     set(setupCount, a);
     set(title, b);
     set(subtitle, c);
@@ -996,7 +1027,9 @@ public final class MainActivity extends Activity implements Capture.Sink {
         signal,
         choice.count > 0
             ? "Group • " + choice.count + " taps"
-            : mic == null ? "On this device   ·   No audio saved" : feedback);
+            : mic == null && tapSwitch.active
+                ? "Motion standby · Microphone off"
+                : mic == null ? "On this device   ·   No audio saved" : feedback);
 
     set(
         micBtn,
@@ -1057,6 +1090,11 @@ public final class MainActivity extends Activity implements Capture.Sink {
   @Override
   public void onRequestPermissionsResult(int code, String[] names, int[] grants) {
     super.onRequestPermissionsResult(code, names, grants);
+    if (code == 54 && grants.length > 0 && grants[0] == 0) {
+      show(3);
+      care.bluetooth();
+      return;
+    }
     if (code == 54 || code == 55) {
       care.permissionDialog = false;
       toast(
@@ -1110,6 +1148,8 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void stopListening() {
+    startedByTaps = false;
+    tapSwitch.stop();
     choosingRhythm = false;
     slideStart = null;
     endBackground();
@@ -1224,37 +1264,42 @@ public final class MainActivity extends Activity implements Capture.Sink {
         cancelSend();
         return;
       }
-      if (mode == 1 && rhythm.learning < 0) Feedback.play(this, mic, 0, haptic());
-      if (story) {
-        nextPage();
-        return;
-      }
-      if (rhythm.learning >= 0 || mode == 3) {
-        if (rhythm.learning >= 0
-            && !rhythm.times.isEmpty()
-            && e.time - rhythm.times.get(rhythm.times.size() - 1) > Rhythm.MAX_GAP)
-          rhythm.times.clear();
-        rhythm.add(e.time);
-        feedback = "Heard " + rhythm.times.size() + " tap" + (rhythm.times.size() == 1 ? "" : "s");
-        if (rhythm.learning >= 0 && rhythm.times.size() == rhythm.target) finishRhythm();
-      } else if (mode == 4) {
-        if (e.time < choice.lock || e.time < choice.start) return;
-        if (schedule(pinned)) return;
-        outcome(choice.choose(pinned, e.time, now()));
-        if (choice.pending >= 0) preview();
-      } else if (mode == 2) {
-        if (!cueBusy
-            && cueIndex >= 0
-            && e.time >= cueOpen
-            && e.time <= cueDue
-            && e.time >= choice.lock) {
-          int pick = choice.pending >= 0 ? choice.pending : cueIndex;
-          outcome(choice.choose(pick, e.time, now()));
-          if (choice.pending >= 0) preview();
-        }
-      } else outcome(choice.tap(e.time, now(), SPEED[speedIndex], quick));
+      if (!tapSwitch.hold(e)) acceptMovement(e);
     } else if (!v.accepted) choice.count = 0;
     render();
+  }
+
+  void acceptMovement(Detector.Sample e) {
+    if (mode == 1 && rhythm.learning < 0 && !tapSwitch.active)
+      Feedback.play(this, mic, 0, haptic());
+    if (story) {
+      nextPage();
+      return;
+    }
+    if (rhythm.learning >= 0 || mode == 3) {
+      if (rhythm.learning >= 0
+          && !rhythm.times.isEmpty()
+          && e.time - rhythm.times.get(rhythm.times.size() - 1) > Rhythm.MAX_GAP)
+        rhythm.times.clear();
+      rhythm.add(e.time);
+      feedback = "Heard " + rhythm.times.size() + " tap" + (rhythm.times.size() == 1 ? "" : "s");
+      if (rhythm.learning >= 0 && rhythm.times.size() == rhythm.target) finishRhythm();
+    } else if (mode == 4) {
+      if (e.time < choice.lock || e.time < choice.start) return;
+      if (schedule(pinned)) return;
+      outcome(choice.choose(pinned, e.time, now()));
+      if (choice.pending >= 0) preview();
+    } else if (mode == 2) {
+      if (!cueBusy
+          && cueIndex >= 0
+          && e.time >= cueOpen
+          && e.time <= cueDue
+          && e.time >= choice.lock) {
+        int pick = choice.pending >= 0 ? choice.pending : cueIndex;
+        outcome(choice.choose(pick, e.time, now()));
+        if (choice.pending >= 0) preview();
+      }
+    } else outcome(choice.tap(e.time, now(), SPEED[speedIndex], quick));
   }
 
   void outcome(int i) {
@@ -1299,6 +1344,9 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   @Override
   public boolean dispatchTouchEvent(MotionEvent e) {
+    if (tapSwitch.active
+        && (e.getActionMasked() == MotionEvent.ACTION_DOWN
+            || e.getActionMasked() == MotionEvent.ACTION_UP)) tapSwitch.reset();
     if (choice.scheduled && e.getActionMasked() == MotionEvent.ACTION_DOWN) {
       cancelSend();
       return true;
@@ -1316,6 +1364,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
         @Override
         public void run() {
           if (!resumed) return;
+          tapSwitch.tick();
           if (mic != null) {
             if (wave != null) wave.push(mic.level);
             if (phase == BASE && mic.ready) {
@@ -1328,6 +1377,10 @@ public final class MainActivity extends Activity implements Capture.Sink {
               else {
                 listen();
                 show(0);
+                if (startedByTaps) {
+                  startedByTaps = false;
+                  Feedback.play(MainActivity.this, mic, 2, false);
+                }
                 if (slideStart != null) {
                   Pairing p = slideStart;
                   slideStart = null;
@@ -1403,6 +1456,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   @Override
   protected void onPause() {
     resumed = false;
+    tapSwitch.stop();
     if (care.permissionDialog && care.receiving()) {
       handler.removeCallbacks(tick);
       super.onPause();
@@ -1437,6 +1491,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
     care.close();
     handler.removeCallbacksAndMessages(null);
     speech.close();
+    tapSwitch.stop();
     super.onDestroy();
   }
 
@@ -1768,7 +1823,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
             + value(model.background)
             + ","
             + value(model.tapMedian)
-            + ",1.5.1,"
+            + ",1.5.2,"
             + MOVES[movement]
             + ","
             + model.positives
@@ -1951,9 +2006,37 @@ public final class MainActivity extends Activity implements Capture.Sink {
 
   void settings() {
     text(body, "Settings", 26, INK, true, 10);
-    info(body, "TapVoice 1.5.1   ·   Listening pauses here.");
+    info(body, "TapVoice 1.5.2   ·   Listening pauses here.");
     LinearLayout general = panel(WHITE);
     text(general, "Communication", 18, INK, true, 0);
+    option(
+        general,
+        "Four-tap mic switch · " + (tapSwitch.enabled() ? "On" : "Off"),
+        () -> {
+          if (tapSwitch.enabled()) {
+            prefs.edit().putBoolean("tapSwitch", false).apply();
+            show(2);
+            return;
+          }
+          new AlertDialog.Builder(this)
+              .setTitle("Allow four taps to start the microphone?")
+              .setMessage(
+                  "After setup, leave Speak open. The screen stays awake and the motion sensor"
+                      + " waits for four quick taps while the mic is off. Four more stop listening."
+                      + " Use about 300 ms between taps, then pause. Other people knocking on this"
+                      + " surface could also activate it. This reserves the four-tap pattern and"
+                      + " briefly delays normal movements. It pauses in other tabs, training,"
+                      + " Control and screen-off sessions.")
+              .setNegativeButton("Cancel", null)
+              .setPositiveButton(
+                  "Enable",
+                  (d, n) -> {
+                    prefs.edit().putBoolean("tapSwitch", true).apply();
+                    tapSwitch.unavailable = false;
+                    show(2);
+                  })
+              .show();
+        });
     option(
         general,
         "Quick Send · " + (fastSend() ? "On" : "Off"),
@@ -2640,7 +2723,7 @@ public final class MainActivity extends Activity implements Capture.Sink {
   }
 
   void accessTick() {
-    if (choosingRhythm) return;
+    if (choosingRhythm || tapSwitch.seq.count > 0) return;
     if (speaking || cueBusy || now() < hold) return;
     if (!care.announcement.isEmpty()
         && voice
@@ -2655,7 +2738,15 @@ public final class MainActivity extends Activity implements Capture.Sink {
       if (mic != null && phase == LISTEN) {
         cueIndex = -1;
         cue(message, replyLang, false);
-      } else if (mic == null) speech.say(message, replyLang, () -> {}, () -> {});
+      } else if (mic == null) {
+        cueBusy = true;
+        Runnable done =
+            () -> {
+              cueBusy = false;
+              tapSwitch.reset();
+            };
+        if (!speech.say(message, replyLang, done, done)) done.run();
+      }
       return;
     }
     if (phase != LISTEN || mic == null || story) return;

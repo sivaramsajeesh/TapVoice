@@ -8,7 +8,17 @@ Android 8.0 and newer. This is a development-signed prototype. The microphone is
 
 <p><img src="docs/board.png" width="30%" alt="TapVoice phrase board"> <img src="docs/lab.png" width="30%" alt="Sensor comparison lab"> <img src="docs/settings.png" width="30%" alt="Language and scanning preferences"></p>
 
-## Test version 1.5.1 · Personal rhythms
+## Test version 1.5.2 · Care and hands-free microphone
+
+[Install the 1.5.2 test APK on both phones](https://github.com/sivaramsajeesh/TapVoice/releases/download/v1.5.2-rc.1/TapVoice.apk). This update changes the Bluetooth handshake. The 1.5 Windows viewer and Wi-Fi pairing format remain compatible.
+
+- **Bluetooth** — Pair in Android Settings first. On B, open Care → Bluetooth → Receive on this phone. Wait for Bluetooth ready. On A choose B and enter the five digits, including any leading zero. The one-use code expires after three minutes. After a mismatch choose Receive again. The code checks the connection over an encrypted bonded Bluetooth socket. A separate random 256-bit secret supplies the session key material. Manual Wi-Fi still uses the longer key or QR.
+- **Caregiver speech** — The caregiver still selects “On my way”. The patient hears “Your caregiver is on the way.” All four replies identify the caregiver in English, Hindi, Malayalam and Tamil. Install a local voice for the selected language. Delivery alone never means a person has replied.
+- **Four-tap mic switch** — A helper must grant microphone permission and train a surface with distinct motion first. Enable the switch in Settings. Leave the phone flat and unlocked on Speak. Look for Motion standby. Four evenly spaced taps about 300 ms apart followed by a pause start the microphone. Wait for the room check. Repeat four taps during a quiet listening gap to stop. In standby only the accelerometer detects the switch. A visible screen is required. Training, other tabs, Control, speech and background sessions suspend the switch. It reserves four rapid taps and can briefly delay ordinary inputs. Use a different phrase rhythm. Other people or vibrations on the surface may trigger it. Turn the setting off to disable wake-up. A screen kept awake uses battery.
+
+For testing, disconnect Care and disable Quick Send first. Check five start/stop cycles, unequal groups of 1–3 and 5 taps, ordinary phrase selection, nearby typing and five minutes of idle time. Verify the Android mic indicator clears on stop. Then pair and test acknowledgement in both foreground and screen-off sessions. Use a backup communication method and avoid emergency use.
+
+## Version 1.5.1 · Personal rhythms
 
 [Download the rhythm update](https://github.com/sivaramsajeesh/TapVoice/releases/download/v1.5.1-rc.1/TapVoice.apk). This update works with the 1.5 desktop viewer. The stable APK is still 1.4.
 

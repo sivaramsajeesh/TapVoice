@@ -12,6 +12,7 @@ final class Radio implements CareLink.Transport {
   volatile BluetoothServerSocket server;
   volatile BluetoothSocket socket;
   volatile boolean closed;
+  Runnable listening;
 
   Radio(BluetoothAdapter a, BluetoothDevice p) {
     adapter = a;
@@ -25,6 +26,7 @@ final class Radio implements CareLink.Transport {
         close();
         throw new IOException();
       }
+      if (listening != null) listening.run();
       socket = server.accept(180000);
       server.close();
       if (socket.getRemoteDevice().getBondState() != BluetoothDevice.BOND_BONDED) {
@@ -32,6 +34,7 @@ final class Radio implements CareLink.Transport {
         throw new IOException();
       }
     } else {
+      if (peer.getBondState() != BluetoothDevice.BOND_BONDED) throw new IOException();
       socket = peer.createRfcommSocketToServiceRecord(ID);
       if (!closed) socket.connect();
     }
